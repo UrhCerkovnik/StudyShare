@@ -1,0 +1,22 @@
+name: Deploy na Render
+
+# Ob potisku na main in ob ročnem zagonu.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sproži kljuko
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          # Prazna skrivnost pomeni, da kljuke ni.
+          if [ -z "$HOOK" ]; then
+            echo "Manjka skrivnost RENDER_DEPLOY_HOOK_URL."
+            exit 1
+          fi
+          curl -fsS -X POST "$HOOK"
