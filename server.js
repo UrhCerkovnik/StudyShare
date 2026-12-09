@@ -452,8 +452,8 @@ function zapisKomentarja(k, imena, jaz) {
   };
 }
 
-//Podatki kartice brez poti do datoteke
-function karticaZapiska(m, avtor) {
+//Podatki kartice brez poti do datoteke; shranjeno je stanje trenutnega uporabnika
+function karticaZapiska(m, avtor, shranjeno) {
   const ocena = ocenaZapiska(m);
 
   return {
@@ -465,8 +465,41 @@ function karticaZapiska(m, avtor) {
     ocena: ocena ? ocena.vrednost : null,
     ocen: ocena ? ocena.stevilo : 0,
     avtor: avtor || m.user || '',
-    datum: m.uploadDate || null
+    datum: m.uploadDate || null,
+    shranjeno: !!shranjeno
   };
+}
+
+//Kartica na profilu, brez ocene in avtorja
+function karticaProfila(m) {
+  return {
+    id: m._id.toString(),
+    naslov: m.originalName || 'Zapisek',
+    predmet: m.subject || '',
+    tema: temaZapiska(m),
+    tip: oznakaDatoteke(m.fileType)
+  };
+}
+
+//Veljavni id-ji iz polja saved na uporabniku
+function idjiShranjenih(u) {
+  return (Array.isArray(u?.saved) ? u.saved : [])
+    .filter(x => ObjectId.isValid(String(x)))
+    .map(x => new ObjectId(String(x)));
+}
+
+//Množica id-jev zapiskov, ki jih je prijavljeni uporabnik shranil
+async function shranjeniNiz(req) {
+  const id = idSeje(req);
+
+  if (!id) return new Set();
+
+  const u = await database.collection('Users').findOne(
+    { _id: id },
+    { projection: { saved: 1 } }
+  );
+
+  return new Set(idjiShranjenih(u).map(x => String(x)));
 }
 
 //Neponovljeni nizi za spustne sezname, slovensko razvrščeni
@@ -577,6 +610,7 @@ function urediNize(seznam) {
           bio: '',
           following: [],
           favorites: [],
+          saved: [], // id-ji shranjenih zapiskov
           createdAt: new Date()
         });
 
@@ -677,7 +711,7 @@ function urediNize(seznam) {
       res.json(u);
     });
 
-    //Profil: ime, fakulteta, opis, statistika in lastni zapiski
+    //Profil: ime, fakulteta, opis, statistika, lastni in shranjeni zapiski
     app.get('/api/profil', zahtevajPrijavo, async (req, res) => {
       try {
         const id = idSeje(req);
@@ -692,23 +726,23 @@ function urediNize(seznam) {
         if (!u) return res.status(401).json({ napaka: 'Uporabnik ne obstaja' });
 
         const pogoj = { userId: id };
-        const [stevilo, zapiski] = await Promise.all([
-          database.collection('Materials').countDocuments(pogoj),
-          database.collection('Materials')
-            .find(pogoj, {
-              projection: {
-                originalName: 1,
-                subject: 1,
-                topic: 1,
-                program: 1,
-                year: 1,
-                fileType: 1
-              }
-            })
-            .sort({ uploadDate: -1 })
-            .limit(60)
-            .toArray()
+        const savedIdji = idjiShranjenih(u);
+        const col = database.collection('Materials');
+        const projekcija = {
+          originalName: 1, subject: 1, topic: 1, program: 1, year: 1, fileType: 1
+        };
+        //Manjkajoči zapiski se ne vrnejo, zato števec ujema kartice
+        const [stevilo, zapiski, najdeni] = await Promise.all([
+          col.countDocuments(pogoj),
+          col.find(pogoj, { projection: projekcija }).sort({ uploadDate: -1 }).limit(60).toArray(),
+          savedIdji.length
+            ? col.find({ _id: { $in: savedIdji } }, { projection: projekcija }).toArray()
+            : []
         ]);
+        const mesto = new Map(savedIdji.map((x, i) => [String(x), i]));
+        const shranjeni = najdeni
+          .sort((a, b) => mesto.get(String(b._id)) - mesto.get(String(a._id)))
+          .map(karticaProfila);
 
         //Ime za prikaz je ločeno od uporabniškega imena za prijavo
         res.json({
@@ -719,13 +753,8 @@ function urediNize(seznam) {
           ocena: prikaziOceno(u),
           sledilci: prikaziSledilce(u),
           stevilo,
-          zapiski: zapiski.map(m => ({
-            id: m._id.toString(),
-            naslov: m.originalName || 'Zapisek',
-            predmet: m.subject || '',
-            tema: temaZapiska(m),
-            tip: oznakaDatoteke(m.fileType)
-          }))
+          zapiski: zapiski.map(karticaProfila),
+          shranjeni
         });
       } catch (e) {
         console.error(e);
@@ -942,11 +971,12 @@ function urediNize(seznam) {
           ? { avgRating: -1, uploadDate: -1 }
           : { uploadDate: -1 };
 
-        const [skupaj, fakultete, predmeti, osnutki] = await Promise.all([
+        const [skupaj, fakultete, predmeti, osnutki, shranjeni] = await Promise.all([
           col.countDocuments(pogoj),
           col.distinct('faculty'),
           col.distinct('subject'),
-          col.find({}, { projection: { topic: 1, program: 1, year: 1 } }).toArray()
+          col.find({}, { projection: { topic: 1, program: 1, year: 1 } }).toArray(),
+          shranjeniNiz(req)
         ]);
 
         const stranOk = Math.min(stran, Math.max(1, Math.ceil(skupaj / naStran) || 1));
@@ -961,7 +991,11 @@ function urediNize(seznam) {
           fakultete: urediNize(fakultete),
           predmeti: urediNize(predmeti),
           snovi: urediNize(osnutki.map(temaZapiska)),
-          zapiski: seznam.map(m => karticaZapiska(m, imena.get(String(m.userId))))
+          zapiski: seznam.map(m => karticaZapiska(
+            m,
+            imena.get(String(m.userId)),
+            shranjeni.has(String(m._id))
+          ))
         });
       } catch (e) {
         console.error(e);
@@ -982,9 +1016,56 @@ function urediNize(seznam) {
 
         if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
 
-        const imena = await imenaAvtorjev([m]);
+        const [imena, shranjeni] = await Promise.all([
+          imenaAvtorjev([m]),
+          shranjeniNiz(req)
+        ]);
 
-        res.json(karticaZapiska(m, imena.get(String(m.userId))));
+        res.json(karticaZapiska(
+          m,
+          imena.get(String(m.userId)),
+          shranjeni.has(String(m._id))
+        ));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Preklop shranjenosti: $addToSet doda id, če ga še ni, sicer ga $pull odstrani
+    app.post('/api/zapiski/:id/shrani', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
+        const mid = new ObjectId(req.params.id);
+        const obstaja = await database.collection('Materials').findOne(
+          { _id: mid },
+          { projection: { _id: 1 } }
+        );
+
+        if (!obstaja) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+
+        const users = database.collection('Users');
+        // $ne na polju saved pomeni, da id-ja v seznamu še ni
+        const dodan = await users.updateOne(
+          { _id: uid, saved: { $ne: mid } },
+          { $addToSet: { saved: mid } }
+        );
+
+        if (dodan.modifiedCount) return res.json({ shranjeno: true });
+
+        const odstranjen = await users.updateOne({ _id: uid }, { $pull: { saved: mid } });
+
+        if (!odstranjen.matchedCount) {
+          return res.status(401).json({ napaka: 'Uporabnik ne obstaja' });
+        }
+
+        res.json({ shranjeno: false });
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });

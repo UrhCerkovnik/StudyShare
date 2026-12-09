@@ -1096,8 +1096,8 @@ body.brskanje .filtri { max-width: none; }
   white-space: nowrap;
 }
 
-/* Zaznamek je samo oznaka, brez shranjevanja */
-.shrani-ikona { display: grid; color: #B58227; }
+/* Zaznamek na kartici preklopi shranjenost */
+.shrani-ikona { display: grid; color: #B58227; cursor: pointer; }
 .shrani-ikona svg { width: 16px; height: 16px; }
 
 .strani {
@@ -1271,12 +1271,17 @@ input.komentar-vnos::placeholder { color: #6E655E; }
 .nit.zaprta .otroci { display: none; }
 .nit.zaprta .nit-crta { min-height: 28px; }
 
-/* Obroba za Shrani in Sledi, ki še nimata dejanja */
+/* Obroba; Sledi še nima dejanja, Shrani pa preklopi shranjenost */
 .gumb-obroba {
   background: #FFFDF9;
   color: #B58227;
   border: 1px solid #B58227;
 }
+
+/* Poln zaznamek in ozadje, ko je zapisek shranjen */
+.shrani-ikona.shranjeno svg,
+.gumb.shranjeno svg { fill: currentColor; }
+.gumb.shranjeno { background: #F6E6C8; }
 
 button.gumb:disabled.gumb-miruje { opacity: 1; cursor: not-allowed; }
 

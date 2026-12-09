@@ -81,20 +81,18 @@
       </div>
     </section>
 
-    <!-- Zavihki: zapiski so pravi, ostala dva sta prazna -->
+    <!-- Zavihki: lastni in shranjeni zapiski; sledeni avtorji so prazni -->
     <div class="zavihki" role="tablist">
       <button type="button" class="zavihek aktiven" role="tab" aria-selected="true" data-zavihek="zapiski">Moji zapiski <span class="st" id="stZavihek">0</span></button>
       <button type="button" class="zavihek" role="tab" aria-selected="false" data-zavihek="avtorji">Sledeni avtorji <span class="st">0</span></button>
-      <button type="button" class="zavihek" role="tab" aria-selected="false" data-zavihek="mape">Shranjene mape <span class="st">0</span></button>
+      <button type="button" class="zavihek" role="tab" aria-selected="false" data-zavihek="shranjeni">Shranjeni zapiski <span class="st" id="stShranjeni">0</span></button>
     </div>
 
     <div data-panel="zapiski" id="panelZapiski"></div>
     <div data-panel="avtorji" hidden>
       <p class="prazen">Še ne sledite nobenemu avtorju.</p>
     </div>
-    <div data-panel="mape" hidden>
-      <p class="prazen">Nimate shranjenih map.</p>
-    </div>
+    <div data-panel="shranjeni" id="panelShranjeni" hidden></div>
   </main>
 
   <footer class="noga">
@@ -181,14 +179,13 @@
       return clanek;
     }
 
-    //Nariše seznam zapiskov ali prazno sporočilo
-    function narisiZapiske(seznam) {
-      const panel = el('panelZapiski');
+    //Nariše kartice ali prazno sporočilo v izbrani zavihek
+    function narisiSeznam(panel, seznam, prazno) {
       panel.replaceChildren();
       if (!seznam.length) {
         const p = document.createElement('p');
         p.className = 'prazen';
-        p.textContent = 'Niste še naložili zapiskov.';
+        p.textContent = prazno;
         panel.append(p);
         return;
       }
@@ -210,12 +207,14 @@
       el('bio').textContent = p.bio || 'Opis še ni vpisan.';
       el('stZapiskov').textContent = p.stevilo;
       el('stZavihek').textContent = p.stevilo;
+      el('stShranjeni').textContent = (p.shranjeni || []).length;
       el('ocena').textContent = p.ocena;
       el('stSledilci').textContent = p.sledilci;
-      narisiZapiske(p.zapiski || []);
+      narisiSeznam(el('panelZapiski'), p.zapiski || [], 'Niste še naložili zapiskov.');
+      narisiSeznam(el('panelShranjeni'), p.shranjeni || [], 'Nimate shranjenih zapiskov.');
     }
 
-    //Preklop zavihkov; sledeni avtorji in mape nimajo podatkov
+    //Preklop zavihkov; sledeni avtorji nimajo podatkov
     document.querySelectorAll('.zavihek').forEach(gumb => {
       gumb.addEventListener('click', () => {
         const ime = gumb.dataset.zavihek;

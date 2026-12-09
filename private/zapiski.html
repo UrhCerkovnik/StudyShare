@@ -102,7 +102,7 @@
 
   <script>
     const el = (id) => document.getElementById(id);
-    //Ikona datoteke in zaznamek; zaznamek nima shrambe
+    //Ikona datoteke in zaznamek za shranjevanje
     const IKONA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
     const ZAZNAMEK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>';
 
@@ -153,7 +153,7 @@
       select.value = izbrano && [...select.options].some(o => o.value === izbrano) ? izbrano : '';
     }
 
-    //Kartica zapiska; klik odpre predogled, zaznamek ne naredi nič
+    //Kartica zapiska; klik odpre predogled, zaznamek preklopi shranjenost
     function kartica(m) {
       const tip = ['pdf', 'png', 'jpg'].includes(m.tip) ? m.tip : 'pdf';
       const clanek = document.createElement('a');
@@ -208,10 +208,27 @@
       avtor.className = 'avtor-ime';
       avtor.textContent = m.avtor || '';
       const zaznamek = document.createElement('span');
-      zaznamek.className = 'shrani-ikona';
-      zaznamek.title = 'Shranjevanje še ni na voljo';
+      zaznamek.className = 'shrani-ikona' + (m.shranjeno ? ' shranjeno' : '');
+      zaznamek.title = m.shranjeno ? 'Shranjeno' : 'Shrani';
       zaznamek.innerHTML = ZAZNAMEK;
-      zaznamek.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+      //Klik preklopi shranjenost in ne odpre zapiska
+      zaznamek.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (zaznamek.dataset.caka) return;
+        zaznamek.dataset.caka = '1';
+        try {
+          const r = await fetch('/api/zapiski/' + encodeURIComponent(m.id) + '/shrani', { method: 'POST' });
+          if (r.status === 401) { location.href = '/'; return; }
+          const pod = await r.json().catch(() => ({}));
+          if (!r.ok) return;
+          const na = !!pod.shranjeno;
+          zaznamek.classList.toggle('shranjeno', na);
+          zaznamek.title = na ? 'Shranjeno' : 'Shrani';
+        } finally {
+          delete zaznamek.dataset.caka;
+        }
+      });
       spodaj.append(ocena, avtor, zaznamek);
       clanek.append(spodaj);
       return clanek;

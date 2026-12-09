@@ -93,10 +93,10 @@
         <div class="oznake" id="oznake"></div>
         <div class="ocena-vrstica">
           <p class="ocena-velika"><span class="zvezda" aria-hidden="true">★</span> <span id="ocena">–</span></p>
-          <!-- Shrani nima shrambe; gumb je samo oznaka -->
-          <button type="button" class="gumb gumb-obroba gumb-miruje" disabled title="Shranjevanje še ni na voljo">
+          <!-- Preklop shranjenosti trenutnega zapiska -->
+          <button type="button" class="gumb gumb-obroba" id="shraniGumb" disabled aria-pressed="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
-            Shrani
+            <span id="shraniBesedilo">Shrani</span>
           </button>
         </div>
         <div class="avtor-blok">
@@ -190,6 +190,8 @@
       el('ocena').textContent = pod.ocena
         ? pod.ocena + ' (' + pod.ocen + ' ' + ocenBeseda(pod.ocen) + ')'
         : '–';
+      nastaviShrani(!!pod.shranjeno);
+      el('shraniGumb').disabled = false;
 
       const oznake = el('oznake');
       (pod.tema || '').split('·').map(s => s.trim()).filter(Boolean).forEach(t => {
@@ -411,8 +413,29 @@
       if (r.ok) naloziKomentarje();
     }
 
+    //Napis in poln zaznamek, ko je zapisek shranjen
+    function nastaviShrani(shranjeno) {
+      const gumb = el('shraniGumb');
+      gumb.classList.toggle('shranjeno', shranjeno);
+      gumb.setAttribute('aria-pressed', String(shranjeno));
+      el('shraniBesedilo').textContent = shranjeno ? 'Shranjeno' : 'Shrani';
+    }
+
     //Id je zadnji del naslova /zapiski/:id
     const id = location.pathname.split('/').filter(Boolean).pop();
+    //Preklop shranjenosti tega zapiska
+    el('shraniGumb').addEventListener('click', async () => {
+      const gumb = el('shraniGumb');
+      gumb.disabled = true;
+      try {
+        const r = await fetch('/api/zapiski/' + encodeURIComponent(id) + '/shrani', { method: 'POST' });
+        if (r.status === 401) { location.href = '/'; return; }
+        const pod = await r.json().catch(() => ({}));
+        if (r.ok) nastaviShrani(!!pod.shranjeno);
+      } finally {
+        gumb.disabled = false;
+      }
+    });
     el('obrazec').addEventListener('submit', (e) => posljiKomentar(e, null));
     naloziKomentarje();
     fetch('/api/zapiski/' + encodeURIComponent(id))
