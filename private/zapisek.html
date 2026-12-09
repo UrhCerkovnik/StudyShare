@@ -114,8 +114,8 @@
             <strong id="avtor"></strong>
             <span id="datum"></span>
           </div>
-          <!-- Sledenje še ni povezano z bazo -->
-          <button type="button" class="gumb gumb-obroba gumb-miruje" disabled title="Sledenje še ni na voljo">Sledi</button>
+          <!-- Preklop sledenja avtorju; na lastnem zapisku je skrit -->
+          <button type="button" class="gumb gumb-obroba" id="slediGumb" hidden aria-pressed="false">Sledi</button>
         </div>
         <!-- Število strani ni shranjeno, zato ga ne prikazujemo -->
         <dl class="meta">
@@ -245,6 +245,7 @@
       el('oceniOvoj').title = pod.svoj ? 'Svojega zapiska ne morete oceniti' : '';
       nastaviShrani(!!pod.shranjeno);
       el('shraniGumb').disabled = false;
+      nastaviSledi(!!pod.sledim);
 
       const oznake = el('oznake');
       (pod.tema || '').split('·').map(s => s.trim()).filter(Boolean).forEach(t => {
@@ -480,6 +481,17 @@
       if (r.ok) naloziKomentarje();
     }
 
+    //Napis in poln gumb: Sledi ali Slediš; lastniku gumba ni
+    function nastaviSledi(sledim) {
+      const gumb = el('slediGumb');
+      const svoj = !zapisek || zapisek.svoj || !zapisek.avtorId;
+      gumb.hidden = svoj;
+      gumb.disabled = svoj;
+      gumb.classList.toggle('sledis', !!sledim && !svoj);
+      gumb.textContent = sledim ? 'Slediš' : 'Sledi';
+      gumb.setAttribute('aria-pressed', String(!!sledim && !svoj));
+    }
+
     //Napis in poln zaznamek, ko je zapisek shranjen
     function nastaviShrani(shranjeno) {
       const gumb = el('shraniGumb');
@@ -570,6 +582,22 @@
     const id = location.pathname.split('/').filter(Boolean).pop();
     let zapisek = null;
     let izbrane = 0;
+    //Preklop sledenja avtorju tega zapiska
+    el('slediGumb').addEventListener('click', async () => {
+      const gumb = el('slediGumb');
+      if (!zapisek?.avtorId || zapisek.svoj) return;
+      gumb.disabled = true;
+      try {
+        const r = await fetch('/api/uporabniki/' + encodeURIComponent(zapisek.avtorId) + '/sledi', { method: 'POST' });
+        if (r.status === 401) { location.href = '/'; return; }
+        const pod = await r.json().catch(() => ({}));
+        if (!r.ok) return;
+        zapisek.sledim = !!pod.sledim;
+        nastaviSledi(zapisek.sledim);
+      } finally {
+        if (!zapisek?.svoj) gumb.disabled = false;
+      }
+    });
     //Preklop shranjenosti tega zapiska in števca Shranilo
     el('shraniGumb').addEventListener('click', async () => {
       const gumb = el('shraniGumb');
@@ -656,5 +684,6 @@
       .then(pod => { if (pod) { zapisek = pod; prikazi(pod); } })
       .catch(() => { el('stanje').textContent = 'Zapiska ni mogoče naložiti.'; });
   </script>
+  <script src="/obvestila.js"></script>
 </body>
 </html>

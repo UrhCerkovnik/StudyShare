@@ -1271,11 +1271,18 @@ input.komentar-vnos::placeholder { color: #6E655E; }
 .nit.zaprta .otroci { display: none; }
 .nit.zaprta .nit-crta { min-height: 28px; }
 
-/* Obroba; Sledi še nima dejanja, Shrani pa preklopi shranjenost */
+/* Obroba za Sledi in Shrani; Slediš je poln gumb */
 .gumb-obroba {
   background: #FFFDF9;
   color: #B58227;
   border: 1px solid #B58227;
+}
+
+.gumb.sledis,
+.gumb.sledis:hover {
+  background: #B58227;
+  color: #fff;
+  border-color: #B58227;
 }
 
 /* Poln zaznamek in ozadje, ko je zapisek shranjen */
@@ -1360,6 +1367,164 @@ button.gumb:disabled.gumb-miruje { opacity: 1; cursor: not-allowed; }
 .meta dd { display: inline; margin: 0; }
 
 .stranska { position: sticky; top: 16px; }
+
+/* Zvonec obvestil levo od avatarja */
+.zvonec-ovoj { position: relative; }
+
+.zvonec {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #241F1B;
+  cursor: pointer;
+}
+
+.zvonec svg { width: 20px; height: 20px; }
+
+.zvonec:hover { background: #FAF6F0; }
+
+/* Rdeča pika v kotu zvonca, ko obstaja neprebrano obvestilo */
+.pika {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #FFFDF9;
+  border-radius: 50%;
+  background: #C0392B;
+}
+
+.pika[hidden] { display: none; }
+
+.obvestila {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  width: min(320px, 80vw);
+  padding: 6px;
+  background: #FFFDF9;
+  border: 1px solid #E6DFD5;
+  border-radius: 12px;
+  box-shadow: var(--senca);
+}
+
+.obvestila[hidden] { display: none; }
+
+.obvestilo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: #241F1B;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.obvestilo.neprebrano { background: #F6E6C8; }
+
+.obvestilo time,
+.obvestilo-prazno { color: #6E655E; font-size: 12px; }
+
+.obvestilo-prazno { margin: 0; padding: 8px 10px; }
+
+.obvestila-vse {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: #B58227;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Domov: paleta in vir sledenih avtorjev */
+body.domov {
+  --ozadje: #FAF6F0;
+  --povrsina: #FFFDF9;
+  --besedilo: #241F1B;
+  --besedilo-bled: #6E655E;
+  --rob: #E6DFD5;
+  --zlata: #B58227;
+  --zlata-temna: #B58227;
+  --zlata-najtemnejsa: #8C641C;
+}
+
+body.domov .vsebina {
+  justify-content: flex-start;
+  padding-top: 36px;
+}
+
+.vir { width: min(1100px, 100%); }
+
+.vir h2 {
+  margin: 0 0 14px;
+  color: #241F1B;
+  font-size: 22px;
+}
+
+.vir .prazen a { color: #B58227; font-weight: 600; }
+
+/* Značka Novo! v zgornjem kotu še ne odprte kartice */
+.kartica-zapiska { position: relative; }
+
+.novo {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #B58227;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.kartica-zapiska.ima-novo .kartica-vrh { justify-content: flex-start; gap: 8px; }
+
+/* Seznam sledenih avtorjev na profilu */
+.sledeni {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sledeni li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: #FFFDF9;
+  border: 1px solid #E6DFD5;
+  border-radius: 12px;
+}
+
+.sleden-telo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sleden-telo span { color: #6E655E; font-size: 13px; }
+
+.sleden-telo strong { overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
   .mreza {

@@ -81,17 +81,15 @@
       </div>
     </section>
 
-    <!-- Zavihki: lastni in shranjeni zapiski; sledeni avtorji so prazni -->
+    <!-- Zavihki: lastni zapiski, sledeni avtorji in shranjeni zapiski -->
     <div class="zavihki" role="tablist">
       <button type="button" class="zavihek aktiven" role="tab" aria-selected="true" data-zavihek="zapiski">Moji zapiski <span class="st" id="stZavihek">0</span></button>
-      <button type="button" class="zavihek" role="tab" aria-selected="false" data-zavihek="avtorji">Sledeni avtorji <span class="st">0</span></button>
+      <button type="button" class="zavihek" role="tab" aria-selected="false" data-zavihek="avtorji">Sledeni avtorji <span class="st" id="stSledeni">0</span></button>
       <button type="button" class="zavihek" role="tab" aria-selected="false" data-zavihek="shranjeni">Shranjeni zapiski <span class="st" id="stShranjeni">0</span></button>
     </div>
 
     <div data-panel="zapiski" id="panelZapiski"></div>
-    <div data-panel="avtorji" hidden>
-      <p class="prazen">Še ne sledite nobenemu avtorju.</p>
-    </div>
+    <div data-panel="avtorji" id="panelAvtorji" hidden></div>
     <div data-panel="shranjeni" id="panelShranjeni" hidden></div>
   </main>
 
@@ -239,9 +237,64 @@
       el('stSledilci').textContent = p.sledilci;
       narisiSeznam(el('panelZapiski'), p.zapiski || [], 'Niste še naložili zapiskov.');
       narisiSeznam(el('panelShranjeni'), p.shranjeni || [], 'Nimate shranjenih zapiskov.');
+      narisiAvtorje(p.sledeni || []);
     }
 
-    //Preklop zavihkov; sledeni avtorji nimajo podatkov
+    //Slovenska oblika besede zapisek
+    function zapiskovBeseda(n) {
+      const e = n % 100, d = n % 10;
+      if ((e < 10 || e > 20) && d === 1) return 'zapisek';
+      if ((e < 10 || e > 20) && d === 2) return 'zapiska';
+      if ((e < 10 || e > 20) && (d === 3 || d === 4)) return 'zapiski';
+      return 'zapiskov';
+    }
+
+    //Seznam sledenih avtorjev: začetnice, ime, fakulteta in število zapiskov
+    function narisiAvtorje(seznam) {
+      const panel = el('panelAvtorji');
+      el('stSledeni').textContent = seznam.length;
+      panel.replaceChildren();
+      if (!seznam.length) {
+        const p = document.createElement('p');
+        p.className = 'prazen';
+        p.textContent = 'Še ne sledite nobenemu avtorju.';
+        panel.append(p);
+        return;
+      }
+      const ul = document.createElement('ul');
+      ul.className = 'sledeni';
+      seznam.forEach(a => {
+        const li = document.createElement('li');
+        const av = document.createElement('span');
+        const telo = document.createElement('div');
+        const ime = document.createElement('strong');
+        const meta = document.createElement('span');
+        const gumb = document.createElement('button');
+        av.className = 'avatar';
+        av.textContent = zacetnice(a.ime);
+        telo.className = 'sleden-telo';
+        ime.textContent = a.ime || '';
+        meta.textContent = (a.fakulteta || 'Fakulteta ni nastavljena') + ' · ' + a.zapiskov + ' ' + zapiskovBeseda(a.zapiskov);
+        gumb.type = 'button';
+        gumb.className = 'gumb gumb-obroba';
+        gumb.textContent = 'Ne sledi';
+        //Gumb odstrani avtorja iz following in iz seznama
+        gumb.addEventListener('click', async () => {
+          gumb.disabled = true;
+          const r = await fetch('/api/uporabniki/' + encodeURIComponent(a.id) + '/sledi', { method: 'POST' });
+          if (r.status === 401) { location.href = '/'; return; }
+          const pod = await r.json().catch(() => ({}));
+          if (!r.ok || pod.sledim) { gumb.disabled = false; return; }
+          narisiAvtorje(seznam.filter(x => x.id !== a.id));
+        });
+        telo.append(ime, meta);
+        li.append(av, telo, gumb);
+        ul.append(li);
+      });
+      panel.append(ul);
+    }
+
+    //Preklop zavihkov
     document.querySelectorAll('.zavihek').forEach(gumb => {
       gumb.addEventListener('click', () => {
         const ime = gumb.dataset.zavihek;
@@ -334,5 +387,6 @@
       .then(p => { if (p) prikazi(p); })
       .catch(() => { el('bio').textContent = 'Profila ni mogoče naložiti.'; });
   </script>
+  <script src="/obvestila.js"></script>
 </body>
 </html>

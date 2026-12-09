@@ -7,7 +7,7 @@
   <title>StudyShare</title>
   <link rel="stylesheet" href="/main.css">
 </head>
-<body class="stran">
+<body class="stran domov">
 
   <header class="glava">
     <a class="znamka" href="/" aria-label="StudyShare domov">
@@ -95,6 +95,12 @@
         <button type="reset" class="gumb-besedilo">Ponastavi</button>
       </div>
     </form>
+
+    <!-- Zadnji zapiski avtorjev, ki jim uporabnik sledi -->
+    <section class="vir" id="vir" aria-labelledby="virNaslov">
+      <h2 id="virNaslov">Novo od avtorjev, ki jim slediš</h2>
+      <div id="virSeznam"></div>
+    </section>
   </main>
 
   <footer class="noga">
@@ -649,6 +655,98 @@
       await fetch('/api/logout', { method: 'POST' });
       window.location.href = '/';
     }
+
+    // Kartica zapiska v viru; klik odpre stran zapiska, neogledan ima značko Novo!
+    function karticaVira(m) {
+      const tip = ['pdf', 'png', 'jpg'].includes(m.tip) ? m.tip : 'pdf';
+      const clanek = document.createElement('a');
+      clanek.className = 'kartica-zapiska kartica-' + tip + (m.novo ? ' ima-novo' : '');
+      clanek.href = '/zapiski/' + encodeURIComponent(m.id);
+
+      const vrh = document.createElement('div');
+      vrh.className = 'kartica-vrh';
+      const ikona = document.createElement('span');
+      ikona.className = 'ikona ikona-' + tip;
+      ikona.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+      const znacka = document.createElement('span');
+      znacka.className = 'znacka znacka-' + tip;
+      znacka.textContent = tip.toUpperCase();
+      vrh.append(ikona, znacka);
+
+      const naslov = document.createElement('h3');
+      naslov.textContent = m.naslov || '';
+      clanek.append(vrh, naslov);
+
+      if (m.predmet) {
+        const predmet = document.createElement('span');
+        predmet.className = 'predmet-oznaka';
+        predmet.textContent = m.predmet;
+        clanek.append(predmet);
+      }
+      if (m.tema) {
+        const tema = document.createElement('p');
+        tema.className = 'tema';
+        tema.textContent = m.tema;
+        clanek.append(tema);
+      }
+
+      const spodaj = document.createElement('div');
+      spodaj.className = 'kartica-spodaj';
+      const ocena = document.createElement('span');
+      const zvezda = document.createElement('span');
+      ocena.className = 'ocena-mini';
+      zvezda.className = 'zvezda';
+      zvezda.textContent = '★';
+      ocena.append(zvezda, document.createTextNode(m.ocena ? ' ' + m.ocena : ' –'));
+      const avtor = document.createElement('span');
+      avtor.className = 'avtor-ime';
+      avtor.textContent = m.avtor || '';
+      spodaj.append(ocena, avtor);
+      clanek.append(spodaj);
+
+      if (m.novo) {
+        const novo = document.createElement('span');
+        novo.className = 'novo';
+        novo.textContent = 'Novo!';
+        clanek.append(novo);
+      }
+
+      return clanek;
+    }
+
+    // Naloži vir ob odprtju strani; brez sledenja pokaže povezavo na zapiske
+    fetch('/api/vir')
+      .then(r => {
+        if (r.status === 401) { window.location.href = '/'; return null; }
+        return r.ok ? r.json() : null;
+      })
+      .then(pod => {
+        if (!pod) return;
+        const seznam = el('virSeznam');
+        if (!pod.sledim) {
+          const p = document.createElement('p');
+          const a = document.createElement('a');
+          p.className = 'prazen';
+          p.append('Še ne slediš nobenemu avtorju. ');
+          a.href = '/zapiski';
+          a.textContent = 'Brskaj po zapiskih';
+          p.append(a);
+          seznam.append(p);
+          return;
+        }
+        if (!pod.zapiski.length) {
+          const p = document.createElement('p');
+          p.className = 'prazen';
+          p.textContent = 'Sledeni avtorji še nimajo zapiskov.';
+          seznam.append(p);
+          return;
+        }
+        const mreza = document.createElement('div');
+        mreza.className = 'mreza';
+        pod.zapiski.forEach(m => mreza.append(karticaVira(m)));
+        seznam.append(mreza);
+      });
   </script>
+  <script src="/obvestila.js"></script>
 </body>
 </html>

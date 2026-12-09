@@ -36,8 +36,8 @@ async function zagonBaze() {
 
   console.log('MongoDB povezan');
 
-  //Comments hrani komentarje, Ratings pa eno oceno uporabnika na zapisek
-  const imena = ['Users', 'Materials', 'Comments', 'Ratings'];
+  //Comments hrani komentarje, Ratings ocene, Notifications pa obvestila sledilcem
+  const imena = ['Users', 'Materials', 'Comments', 'Ratings', 'Notifications'];
 
   const obstojece = (
     await database.listCollections().toArray()
@@ -84,6 +84,9 @@ async function zagonBaze() {
     { materialId: 1, userId: 1 },
     { unique: true }
   );
+
+  //Obvestila enega uporabnika (prehod po zvoncu)
+  await database.collection('Notifications').createIndex({ userId: 1 });
 
   console.log('Kolekcije in indeksi pripravljeni');
 
@@ -792,18 +795,37 @@ function urediNize(seznam) {
 
         const pogoj = { userId: id };
         const savedIdji = idjiShranjenih(u);
+        // Id-ji avtorjev, ki jim ta uporabnik sledi
+        const following = (Array.isArray(u.following) ? u.following : [])
+          .filter(x => ObjectId.isValid(String(x)))
+          .map(x => new ObjectId(String(x)));
         const col = database.collection('Materials');
+        const users = database.collection('Users');
         const projekcija = {
           originalName: 1, subject: 1, topic: 1, program: 1, year: 1, fileType: 1
         };
         //Manjkajoči zapiski se ne vrnejo, zato števec ujema kartice
-        const [stevilo, zapiski, najdeni, povprecje] = await Promise.all([
+        const [stevilo, zapiski, najdeni, povprecje, stSledilcev, avtorji, stevila] = await Promise.all([
           col.countDocuments(pogoj),
           col.find(pogoj, { projection: projekcija }).sort({ uploadDate: -1 }).limit(60).toArray(),
           savedIdji.length
             ? col.find({ _id: { $in: savedIdji } }, { projection: projekcija }).toArray()
             : [],
-          povprecjeAvtorja(id)
+          povprecjeAvtorja(id),
+          // Sledilci so uporabniki, ki imajo tega v polju following
+          users.countDocuments({ following: id }),
+          following.length
+            ? users.find(
+              { _id: { $in: following } },
+              { projection: { name: 1, username: 1, faculty: 1 } }
+            ).toArray()
+            : [],
+          following.length
+            ? col.aggregate([
+              { $match: { userId: { $in: following } } },
+              { $group: { _id: '$userId', n: { $sum: 1 } } }
+            ]).toArray()
+            : []
         ]);
         //Ocene kartic iz zbirke Ratings, ne iz polja na gradivu
         const ocene = await ocenaZapiska([...zapiski, ...najdeni].map(m => m._id));
@@ -811,6 +833,17 @@ function urediNize(seznam) {
         const shranjeni = najdeni
           .sort((a, b) => mesto.get(String(b._id)) - mesto.get(String(a._id)))
           .map(m => karticaProfila(m, ocene.get(String(m._id))));
+        const stZapiskov = new Map(stevila.map(v => [String(v._id), v.n]));
+        const mestoS = new Map(following.map((x, i) => [String(x), i]));
+        // Zadnji sledeni avtorji so prvi; število je število njihovih zapiskov
+        const sledeni = avtorji
+          .sort((a, b) => mestoS.get(String(b._id)) - mestoS.get(String(a._id)))
+          .map(a => ({
+            id: a._id.toString(),
+            ime: imeAvtorja(a),
+            fakulteta: typeof a.faculty === 'string' ? a.faculty : '',
+            zapiskov: stZapiskov.get(String(a._id)) || 0
+          }));
 
         //Ime za prikaz je ločeno od uporabniškega imena za prijavo
         res.json({
@@ -819,7 +852,8 @@ function urediNize(seznam) {
           bio: typeof u.bio === 'string' ? u.bio : '',
           vloga: prikaziVlogo(u),
           ocena: prikaziOceno({ avgRating: povprecje }),
-          sledilci: prikaziSledilce(u),
+          sledilci: prikaziSledilce({ followers: stSledilcev }),
+          sledeni,
           stevilo,
           zapiski: zapiski.map(m => karticaProfila(m, ocene.get(String(m._id)))),
           shranjeni
@@ -857,6 +891,159 @@ function urediNize(seznam) {
         if (!r.matchedCount) return res.status(401).json({ napaka: 'Uporabnik ne obstaja' });
 
         res.json({ ok: true });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    // Preklop sledenja: $addToSet doda id, če ga še ni, sicer ga $pull odstrani
+    app.post('/api/uporabniki/:id/sledi', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Uporabnik ne obstaja' });
+        }
+
+        const cilj = new ObjectId(req.params.id);
+
+        if (String(cilj) === String(uid)) {
+          return res.status(400).json({ napaka: 'Sebi ne morete slediti' });
+        }
+
+        const users = database.collection('Users');
+        const obstaja = await users.findOne({ _id: cilj }, { projection: { _id: 1 } });
+
+        if (!obstaja) return res.status(404).json({ napaka: 'Uporabnik ne obstaja' });
+
+        // $ne pomeni, da id-ja v following še ni
+        const dodan = await users.updateOne(
+          { _id: uid, following: { $ne: cilj } },
+          { $addToSet: { following: cilj } }
+        );
+
+        if (dodan.modifiedCount) return res.json({ sledim: true });
+
+        const odstranjen = await users.updateOne({ _id: uid }, { $pull: { following: cilj } });
+
+        if (!odstranjen.matchedCount) {
+          return res.status(401).json({ napaka: 'Uporabnik ne obstaja' });
+        }
+
+        res.json({ sledim: false });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    // Zadnjih 10 obvestil in število neprebranih za rdečo piko
+    app.get('/api/obvestila', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+
+        const col = database.collection('Notifications');
+        const [seznam, neprebranih] = await Promise.all([
+          col.find({ userId: uid }).sort({ createdAt: -1 }).limit(10).toArray(),
+          col.countDocuments({ userId: uid, read: false })
+        ]);
+        const imena = await imenaAvtorjev(seznam.map(n => ({ userId: n.authorId })));
+        const gradiva = await database.collection('Materials').find(
+          { _id: { $in: seznam.map(n => n.materialId).filter(Boolean) } },
+          { projection: { originalName: 1 } }
+        ).toArray();
+        const naslovi = new Map(gradiva.map(m => [String(m._id), m.originalName || 'Zapisek']));
+
+        res.json({
+          neprebranih,
+          obvestila: seznam.map(n => ({
+            id: n._id.toString(),
+            materialId: String(n.materialId),
+            avtor: imena.get(String(n.authorId)) || '',
+            naslov: naslovi.get(String(n.materialId)) || 'Zapisek',
+            datum: n.createdAt,
+            prebrano: !!n.read
+          }))
+        });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    // Označi eno obvestilo (telo.id) ali vsa obvestila uporabnika kot prebrana
+    app.post('/api/obvestila/prebrano', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+
+        const pogoj = { userId: uid };
+
+        if (req.body && req.body.id != null && req.body.id !== '') {
+          if (!ObjectId.isValid(req.body.id)) {
+            return res.status(400).json({ napaka: 'Obvestilo ne obstaja' });
+          }
+
+          pogoj._id = new ObjectId(req.body.id);
+        }
+
+        await database.collection('Notifications').updateMany(pogoj, { $set: { read: true } });
+        res.json({ ok: true });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    // Zadnjih 6 zapiskov avtorjev iz polja following; novo pomeni, da še ni v opened
+    app.get('/api/vir', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+
+        const u = await database.collection('Users').findOne(
+          { _id: uid },
+          { projection: { following: 1, opened: 1, saved: 1 } }
+        );
+        const following = (Array.isArray(u?.following) ? u.following : [])
+          .filter(x => ObjectId.isValid(String(x)))
+          .map(x => new ObjectId(String(x)));
+
+        if (!following.length) return res.json({ sledim: false, zapiski: [] });
+
+        const seznam = await database.collection('Materials')
+          .find({ userId: { $in: following } })
+          .sort({ uploadDate: -1 })
+          .limit(6)
+          .toArray();
+        const odprti = new Set((u.opened || []).map(x => String(x)));
+        const shranjeni = new Set(idjiShranjenih(u).map(x => String(x)));
+        const idji = seznam.map(m => m._id);
+        const [imena, ocene, shranitve] = await Promise.all([
+          imenaAvtorjev(seznam),
+          ocenaZapiska(idji),
+          steviloShranjenih(idji)
+        ]);
+
+        res.json({
+          sledim: true,
+          zapiski: seznam.map(m => ({
+            ...karticaZapiska(
+              m,
+              imena.get(String(m.userId)),
+              shranjeni.has(String(m._id)),
+              ocene.get(String(m._id)),
+              shranitve.get(String(m._id)) || 0
+            ),
+            novo: !odprti.has(String(m._id))
+          }))
+        });
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });
@@ -980,7 +1167,23 @@ function urediNize(seznam) {
             uploadDate: new Date()
           };
 
-          await database.collection('Materials').insertOne(gradivo);
+          const vnos = await database.collection('Materials').insertOne(gradivo);
+
+          // Eno obvestilo na sledilca: kdo je naložil kateri zapisek
+          const sledilci = await database.collection('Users').find(
+            { following: uporabnik._id },
+            { projection: { _id: 1 } }
+          ).toArray();
+
+          if (sledilci.length) {
+            await database.collection('Notifications').insertMany(sledilci.map(s => ({
+              userId: s._id,
+              materialId: vnos.insertedId,
+              authorId: uporabnik._id,
+              createdAt: new Date(),
+              read: false
+            })));
+          }
 
           console.log('Gradivo uspešno shranjeno.');
 
@@ -1100,15 +1303,30 @@ function urediNize(seznam) {
 
         if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
 
-        const [imena, shranjeni, ocene, shranitve, moja] = await Promise.all([
+        const uid = idSeje(req);
+        // Ogled zapišemo v opened in hkrati označimo obvestilo tega zapiska
+        const [imena, shranjeni, ocene, shranitve, moja, jaz] = await Promise.all([
           imenaAvtorjev([m]),
           shranjeniNiz(req),
           ocenaZapiska([m._id]),
           steviloShranjenih([m._id]),
           database.collection('Ratings').findOne({
             materialId: m._id,
-            userId: idSeje(req)
-          })
+            userId: uid
+          }),
+          uid
+            ? database.collection('Users').findOneAndUpdate(
+              { _id: uid },
+              { $addToSet: { opened: m._id } },
+              { projection: { following: 1 }, returnDocument: 'before' }
+            )
+            : null,
+          uid
+            ? database.collection('Notifications').updateMany(
+              { userId: uid, materialId: m._id, read: false },
+              { $set: { read: true } }
+            )
+            : null
         ]);
         const kartica = karticaZapiska(
           m,
@@ -1120,6 +1338,8 @@ function urediNize(seznam) {
 
         //Lastnik nima gumba za oceno; prejšnja ocena napolni okno
         kartica.svoj = String(m.userId) === String(req.session.userId);
+        kartica.avtorId = String(m.userId);
+        kartica.sledim = (jaz?.following || []).some(x => String(x) === String(m.userId));
         kartica.moja = moja ? { zvezdice: moja.stars, besedilo: moja.text } : null;
         res.json(kartica);
       } catch (e) {
