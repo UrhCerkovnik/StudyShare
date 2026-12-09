@@ -58,38 +58,30 @@
         <div class="filtri-naslov">Filtri</div>
 
         <label class="filter">
-          <span class="filter-oznaka">Izobraževalni zavod</span>
-          <select name="zavod" id="ustanova">
-            <option value="">Vsi izobraževalni zavodi</option>
+          <span class="filter-oznaka">Stopnja</span>
+          <select name="stopnja" id="fStopnja">
+            <option value="">Vse</option>
           </select>
         </label>
 
-        <label class="filter">
-          <span class="filter-oznaka">Ustanova</span>
-          <select name="fakulteta" id="fakulteta" disabled>
-            <option value="">Najprej izberi zavod</option>
-          </select>
+        <label class="filter" hidden>
+          <span class="filter-oznaka">Fakulteta</span>
+          <select name="fakulteta" id="fFakulteta"></select>
         </label>
 
-        <label class="filter">
+        <label class="filter" hidden>
           <span class="filter-oznaka">Smer</span>
-          <select name="smer" id="smer" disabled>
-            <option value="">Vse smeri</option>
-          </select>
+          <select name="smer" id="fSmer"></select>
         </label>
 
-        <label class="filter">
-          <span class="filter-oznaka">Letnik/Razred</span>
-          <select name="letnik" id="letnik" disabled>
-            <option value="">Vsi letniki/razredi</option>
-          </select>
+        <label class="filter" hidden>
+          <span class="filter-oznaka">Letnik / Razred</span>
+          <select name="letnik" id="fLetnik"></select>
         </label>
 
-        <label class="filter">
+        <label class="filter" hidden>
           <span class="filter-oznaka">Predmet</span>
-          <select name="predmet" id="predmet" disabled>
-            <option value="">Vsi predmeti</option>
-          </select>
+          <select name="predmet" id="fPredmet"></select>
         </label>
 
         <button type="reset" class="gumb-besedilo">Ponastavi</button>
@@ -121,38 +113,35 @@
       </div>
 
       <label class="polje">
-        <span class="polje-oznaka">Izobraževalni zavod</span>
-        <select name="zavod" id="nZavod" required>
-          <option value="">Nalaganje ...</option>
+        <span class="polje-oznaka">Stopnja</span>
+        <select name="stopnja" id="nStopnja" required>
+          <option value="">Izberite</option>
         </select>
       </label>
 
-      <label class="polje">
-        <span class="polje-oznaka">Ustanova</span>
-        <select name="fakulteta" id="nFakulteta" disabled>
-          <option value="">Najprej izberi zavod</option>
-        </select>
+      <label class="polje" hidden>
+        <span class="polje-oznaka">Fakulteta</span>
+        <select name="fakulteta" id="nFakulteta"></select>
       </label>
 
-      <label class="polje">
+      <label class="polje" hidden>
         <span class="polje-oznaka">Smer</span>
-        <select name="smer" id="nSmer" disabled>
-          <option value="">Vse smeri</option>
-        </select>
+        <select name="smer" id="nSmer"></select>
       </label>
 
-      <label class="polje">
-        <span class="polje-oznaka">Letnik/Razred</span>
-        <select name="letnik" id="nLetnik" disabled>
-          <option value="">Vsi letniki/razredi</option>
-        </select>
+      <label class="polje" hidden>
+        <span class="polje-oznaka">Letnik / Razred</span>
+        <select name="letnik" id="nLetnik"></select>
       </label>
 
-      <label class="polje">
+      <label class="polje" hidden>
         <span class="polje-oznaka">Predmet</span>
-        <select name="predmet" id="nPredmet" disabled>
-          <option value="">Vsi predmeti</option>
-        </select>
+        <select name="predmet" id="nPredmet"></select>
+      </label>
+
+      <label class="polje">
+        <span class="polje-oznaka">Snov</span>
+        <input type="text" name="snov" id="nSnov" maxlength="200" placeholder="Neobvezno">
       </label>
 
       <div class="polje">
@@ -175,6 +164,7 @@
     </form>
   </dialog>
 
+  <script src="/izobrazevanje.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const el = (id) => document.getElementById(id);
@@ -219,344 +209,91 @@
       }
     });
 
-    //Iskanje odpre seznam zapiskov in prenese besedilo
+    // Iskanje odpre seznam in prenese besedilo ter izbrane filtre.
+    let kaskadaIskanja = null;
+    let kaskadaNalaganja = null;
+    let podatkiSol = null;
+
     el('iskanje').addEventListener('submit', (e) => {
       e.preventDefault();
+      const p = new URLSearchParams();
       const q = el('iskalnik').value.trim();
-      location.href = '/zapiski' + (q ? '?q=' + encodeURIComponent(q) : '');
-    });
-
-    // ==========================================
-    // SKUPNI PODATKI IN FUNKCIJE ZA FILTRE
-    // ==========================================
-
-    let zavodi = [];
-
-    function napolni(select, imena, besedilo) {
-      select.replaceChildren(
-        new Option(besedilo, ''),
-        ...imena.map(ime => new Option(ime, ime))
-      );
-      select.disabled = imena.length === 0;
-    }
-
-    function izberiZavod(vrednost) {
-      return zavodi.find(z => z.ime === vrednost);
-    }
-
-    function izberiUstanovo(zavod, vrednost) {
-      return zavod?.ustanove?.find(u => u.ime === vrednost);
-    }
-
-    function izberiSmer(ustanove, vrednost) {
-      return ustanove?.smeri?.find(s => s.ime === vrednost);
-    }
-
-    function najdiLetnike(zavod, ustanova, smer) {
-      if (!zavod) return [];
-
-      // Osnovna šola: letniki so neposredno pod zavodom.
-      if (!zavod.imaUstanovo) {
-        return zavod.letniki || [];
-      }
-
-      if (!ustanova) return [];
-
-      // Srednja in višja šola ter fakulteta.
-      if (!smer) return [];
-
-      return smer.letniki || [];
-    }
-
-    function napolniLetnike(select, letniki, besedilo) {
-      select.replaceChildren(
-        new Option(besedilo, ''),
-        ...letniki.map(l => new Option(l.ime, l.ime))
-      );
-      select.disabled = letniki.length === 0;
-    }
-
-    function najdiPredmete(letniki, imeLetnika) {
-      const letnik = letniki.find(l => l.ime === imeLetnika);
-      return letnik ? letnik.predmeti || [] : [];
-    }
-
-    // ==========================================
-    // FILTRI ZA ISKANJE
-    // ==========================================
-
-    const fZavod = el('ustanova');
-    const fUstanova = el('fakulteta');
-    const fSmer = el('smer');
-    const fLetnik = el('letnik');
-    const fPredmet = el('predmet');
-
-    function ponastaviFiltreZaIskanje() {
-      napolni(fUstanova, [], 'Najprej izberi zavod');
-      napolni(fSmer, [], 'Vse smeri');
-      napolni(fLetnik, [], 'Vsi letniki/razredi');
-      napolni(fPredmet, [], 'Vsi predmeti');
-    }
-
-    fZavod.addEventListener('change', () => {
-      const z = izberiZavod(fZavod.value);
-
-      ponastaviFiltreZaIskanje();
-
-      if (!z) return;
-
-      if (z.imaUstanovo) {
-        napolni(
-          fUstanova,
-          (z.ustanove || []).map(u => u.ime),
-          'Vse ustanove'
-        );
-      } else {
-        napolni(fUstanova, [], 'Ni potrebna izbira ustanove');
-
-        napolniLetnike(
-          fLetnik,
-          z.letniki || [],
-          'Vsi letniki/razredi'
-        );
-      }
-    });
-
-    fUstanova.addEventListener('change', () => {
-      const z = izberiZavod(fZavod.value);
-      const u = izberiUstanovo(z, fUstanova.value);
-
-      napolni(fSmer, [], 'Vse smeri');
-      napolni(fLetnik, [], 'Vsi letniki/razredi');
-      napolni(fPredmet, [], 'Vsi predmeti');
-
-      if (!u) return;
-
-      napolni(
-        fSmer,
-        (u.smeri || []).map(s => s.ime),
-        'Vse smeri'
-      );
-    });
-
-    fSmer.addEventListener('change', () => {
-      const z = izberiZavod(fZavod.value);
-      const u = izberiUstanovo(z, fUstanova.value);
-      const s = izberiSmer(u, fSmer.value);
-
-      napolni(fLetnik, [], 'Vsi letniki/razredi');
-      napolni(fPredmet, [], 'Vsi predmeti');
-
-      if (!s) return;
-
-      napolniLetnike(
-        fLetnik,
-        s.letniki || [],
-        'Vsi letniki/razredi'
-      );
-    });
-
-    fLetnik.addEventListener('change', () => {
-      const z = izberiZavod(fZavod.value);
-      const u = izberiUstanovo(z, fUstanova.value);
-      const s = izberiSmer(u, fSmer.value);
-
-      const letniki = najdiLetnike(z, u, s);
-
-      napolni(
-        fPredmet,
-        najdiPredmete(letniki, fLetnik.value),
-        'Vsi predmeti'
-      );
+      if (q) p.set('q', q);
+      const v = kaskadaIskanja ? kaskadaIskanja.preberi() : {};
+      for (const [k, x] of Object.entries(v)) if (x) p.set(k, x);
+      const s = p.toString();
+      location.href = '/zapiski' + (s ? '?' + s : '');
     });
 
     el('iskanje').addEventListener('reset', () => {
-      setTimeout(ponastaviFiltreZaIskanje, 0);
+      setTimeout(() => { if (kaskadaIskanja) kaskadaIskanja.nastavi({}); }, 0);
     });
 
-    // ==========================================
-    // OBRAZEC ZA NALAGANJE
-    // ==========================================
-
+    // Obrazec za nalaganje
     const dialog = el('nalaganje');
     const obrazec = el('obrazecNalaganje');
-
-    const nZavod = el('nZavod');
-    const nFakulteta = el('nFakulteta');
-    const nSmer = el('nSmer');
-    const nLetnik = el('nLetnik');
-    const nPredmet = el('nPredmet');
-
     const nDatoteka = el('nDatoteka');
     const imeDatoteke = el('imeDatoteke');
     const nGumb = el('nGumb');
     const sporocilo = el('nSporocilo');
+    const idjiNalaganja = {
+      stopnja: 'nStopnja', fakulteta: 'nFakulteta', smer: 'nSmer', letnik: 'nLetnik', predmet: 'nPredmet'
+    };
 
     const DOVOLJENE_KONCNICE = ['pdf', 'jpg', 'jpeg', 'png'];
     const NAJVECJA_VELIKOST = 20 * 1024 * 1024;
     const BREZ_DATOTEKE = 'Ni izbrane datoteke';
 
+    // Besedilo pod obrazcem: napaka, uspeh ali prazno.
     function pokaziSporocilo(besedilo, vrsta = '') {
       sporocilo.textContent = besedilo;
-      sporocilo.className = vrsta
-        ? 'sporocilo sporocilo-' + vrsta
-        : 'sporocilo';
+      sporocilo.className = vrsta ? 'sporocilo sporocilo-' + vrsta : 'sporocilo';
     }
 
+    // Končnica datoteke v malih črkah.
     function koncnica(ime) {
       return ime.split('.').pop().toLowerCase();
     }
 
+    // Gumb je vklopljen šele, ko so obvezni nivoji in datoteka izbrani.
     function osvezi() {
-      const z = izberiZavod(nZavod.value);
-
-      let izbiraVeljavna = false;
-
-      if (z && !z.imaUstanovo) {
-        izbiraVeljavna = Boolean(
-          nLetnik.value && nPredmet.value
-        );
-      } else if (z) {
-        izbiraVeljavna = Boolean(
-          nFakulteta.value &&
-          nSmer.value &&
-          nLetnik.value &&
-          nPredmet.value
-        );
+      if (!podatkiSol || !kaskadaNalaganja) {
+        nGumb.disabled = true;
+        return;
       }
-
+      const v = kaskadaNalaganja.preberi();
+      const s = Izobrazevanje.stanje(podatkiSol, v);
+      const predmetOk = !s.predmet.skrito && (s.predmet.prosto ? v.predmet.trim() : v.predmet);
       nGumb.disabled = !(
-        izbiraVeljavna &&
+        s.stopnjaOk && v.stopnja &&
+        (s.fakulteta.skrito || (v.fakulteta && s.fakulteta.veljavno)) &&
+        (s.smer.skrito || (v.smer && s.smer.veljavno)) &&
+        !s.letnik.skrito && v.letnik && s.letnik.veljavno &&
+        predmetOk &&
         nDatoteka.files.length === 1
       );
     }
 
+    // Počisti obrazec in skrije nivoje, ki pri novi stopnji ne veljajo.
     function ponastaviNalaganje() {
       obrazec.reset();
-
-      napolni(nZavod, zavodi.map(z => z.ime), 'Izberi izobraževalni zavod');
-      napolni(nFakulteta, [], 'Najprej izberi zavod');
-      napolni(nSmer, [], 'Najprej izberi ustanovo');
-      napolni(nLetnik, [], 'Vsi letniki/razredi');
-      napolni(nPredmet, [], 'Najprej izberi letnik');
-
+      if (kaskadaNalaganja) kaskadaNalaganja.nastavi({});
       imeDatoteke.textContent = BREZ_DATOTEKE;
       pokaziSporocilo('');
       osvezi();
     }
 
-    nZavod.addEventListener('change', () => {
-      const z = izberiZavod(nZavod.value);
-
-      napolni(nFakulteta, [], 'Najprej izberi zavod');
-      napolni(nSmer, [], 'Vse smeri');
-      napolni(nLetnik, [], 'Vsi letniki/razredi');
-      napolni(nPredmet, [], 'Vsi predmeti');
-
-      if (!z) {
-        osvezi();
-        return;
-      }
-
-      if (z.imaUstanovo) {
-        napolni(
-          nFakulteta,
-          (z.ustanove || []).map(u => u.ime),
-          'Izberi ustanovo'
-        );
-      } else {
-        napolni(nFakulteta, [], 'Ustanova ni potrebna');
-        napolni(nSmer, [], 'Smer ni potrebna');
-
-        napolniLetnike(
-          nLetnik,
-          z.letniki || [],
-          'Izberi letnik/razred'
-        );
-      }
-
-      osvezi();
-    });
-
-    nFakulteta.addEventListener('change', () => {
-      const z = izberiZavod(nZavod.value);
-      const u = izberiUstanovo(z, nFakulteta.value);
-
-      napolni(nSmer, [], 'Vse smeri');
-      napolni(nLetnik, [], 'Vsi letniki/razredi');
-      napolni(nPredmet, [], 'Vsi predmeti');
-
-      if (u) {
-        napolni(
-          nSmer,
-          (u.smeri || []).map(s => s.ime),
-          'Izberi smer'
-        );
-      }
-
-      osvezi();
-    });
-
-    nSmer.addEventListener('change', () => {
-      const z = izberiZavod(nZavod.value);
-      const u = izberiUstanovo(z, nFakulteta.value);
-      const s = izberiSmer(u, nSmer.value);
-
-      napolni(nLetnik, [], 'Vsi letniki/razredi');
-      napolni(nPredmet, [], 'Vsi predmeti');
-
-      if (s) {
-        napolniLetnike(
-          nLetnik,
-          s.letniki || [],
-          'Izberi letnik'
-        );
-      }
-
-      osvezi();
-    });
-
-    nLetnik.addEventListener('change', () => {
-      const z = izberiZavod(nZavod.value);
-      const u = izberiUstanovo(z, nFakulteta.value);
-      const s = izberiSmer(u, nSmer.value);
-
-      const letniki = najdiLetnike(z, u, s);
-
-      napolni(
-        nPredmet,
-        najdiPredmete(letniki, nLetnik.value),
-        'Izberi predmet'
-      );
-
-      osvezi();
-    });
-
-    nPredmet.addEventListener('change', osvezi);
-
     nDatoteka.addEventListener('change', () => {
       const d = nDatoteka.files[0];
-
       pokaziSporocilo('');
-
       if (d && !DOVOLJENE_KONCNICE.includes(koncnica(d.name))) {
-        pokaziSporocilo(
-          'Dovoljeni formati so PDF, JPG, JPEG in PNG.',
-          'napaka'
-        );
+        pokaziSporocilo('Dovoljeni formati so PDF, JPG, JPEG in PNG.', 'napaka');
         nDatoteka.value = '';
       } else if (d && d.size > NAJVECJA_VELIKOST) {
-        pokaziSporocilo(
-          'Datoteka je prevelika (največ 20 MB).',
-          'napaka'
-        );
+        pokaziSporocilo('Datoteka je prevelika (največ 20 MB).', 'napaka');
         nDatoteka.value = '';
       }
-
-      imeDatoteke.textContent = nDatoteka.files[0]
-        ? nDatoteka.files[0].name
-        : BREZ_DATOTEKE;
-
+      imeDatoteke.textContent = nDatoteka.files[0] ? nDatoteka.files[0].name : BREZ_DATOTEKE;
       osvezi();
     });
 
@@ -564,88 +301,48 @@
       ponastaviNalaganje();
       dialog.showModal();
     });
-
     el('nZapri').addEventListener('click', () => dialog.close());
     el('nPreklici').addEventListener('click', () => dialog.close());
-
     dialog.addEventListener('click', (e) => {
       if (e.target === dialog) dialog.close();
     });
 
     obrazec.addEventListener('submit', async (e) => {
       e.preventDefault();
-
       if (nGumb.disabled) return;
-
       nGumb.disabled = true;
       pokaziSporocilo('Nalaganje ...');
-
       try {
-        const r = await fetch('/api/gradivo', {
-          method: 'POST',
-          body: new FormData(obrazec)
-        });
-
+        const r = await fetch('/api/gradivo', { method: 'POST', body: new FormData(obrazec) });
         const podatki = await r.json();
-
         if (!r.ok) {
-          pokaziSporocilo(
-            podatki.napaka || 'Nalaganje ni uspelo.',
-            'napaka'
-          );
+          pokaziSporocilo(podatki.napaka || 'Nalaganje ni uspelo.', 'napaka');
           osvezi();
           return;
         }
-
         pokaziSporocilo('Zapiski so naloženi.', 'uspeh');
         setTimeout(() => dialog.close(), 1200);
-
       } catch {
-        pokaziSporocilo(
-          'Povezava s strežnikom ni uspela.',
-          'napaka'
-        );
+        pokaziSporocilo('Povezava s strežnikom ni uspela.', 'napaka');
         osvezi();
       }
     });
 
-    // ==========================================
-    // NALAGANJE PODATKOV
-    // ==========================================
-
-    async function naloziFakultete() {
-      if (zavodi.length) return;
-
-      const r = await fetch('/api/fakultete');
-
-      if (!r.ok) {
-        throw new Error('Napaka pri branju izobraževalnih zavodov');
-      }
-
-      zavodi = await r.json();
-
-      // Filtri za iskanje
-      napolni(
-        fZavod,
-        zavodi.map(z => z.ime),
-        'Vsi izobraževalni zavodi'
-      );
-
-      ponastaviFiltreZaIskanje();
-
-      // Obrazec za nalaganje
-      ponastaviNalaganje();
-
-      //Gumb na profilu vodi sem in odpre isto okno za nalaganje
+    // Podatki za oba menija na tej strani.
+    Izobrazevanje.nalozi().then((p) => {
+      podatkiSol = p;
+      kaskadaIskanja = Izobrazevanje.povezi(p, {
+        stopnja: 'fStopnja', fakulteta: 'fFakulteta', smer: 'fSmer', letnik: 'fLetnik', predmet: 'fPredmet'
+      }, { obvezno: false });
+      kaskadaNalaganja = Izobrazevanje.povezi(p, idjiNalaganja, {
+        obvezno: true, vZivo: true, obSpremembo: osvezi
+      });
+      osvezi();
       if (location.hash === '#nalozi') dialog.showModal();
-    }
-
-    naloziFakultete().catch(err => {
-      console.error('Napaka pri nalaganju zavodov:', err);
-
-      napolni(fZavod, [], 'Seznama ni mogoče naložiti');
-      napolni(nZavod, [], 'Seznama ni mogoče naložiti');
+    }).catch(() => {
+      pokaziSporocilo('Seznama izobraževanja ni mogoče naložiti.', 'napaka');
     });
+
 
     // Socket.io
     const socket = io();

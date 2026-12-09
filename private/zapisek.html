@@ -221,11 +221,17 @@
       document.title = (pod.naslov || 'Zapisek') + ' – StudyShare';
       el('naslov').textContent = pod.naslov || '';
       el('drobtinaNaslov').textContent = pod.naslov || '';
+      // Oznaka je predmet, drobtina pa vrstica izobraževanja (pri starih zapiskih fakulteta).
       if (pod.predmet) {
         el('predmet').hidden = false;
         el('predmet').textContent = pod.predmet;
-        el('drobtinaPredmet').textContent = pod.predmet;
-        el('drobtinaPredmet').href = '/zapiski?predmet=' + encodeURIComponent(pod.predmet);
+      } else {
+        el('predmet').hidden = true;
+      }
+      if (pod.tema || pod.predmet) {
+        el('drobtinaSredina').hidden = false;
+        el('drobtinaPredmet').textContent = pod.tema || pod.predmet;
+        el('drobtinaPredmet').href = pod.filtri || '/zapiski';
       } else {
         el('drobtinaSredina').hidden = true;
       }
@@ -254,6 +260,13 @@
         s.textContent = t;
         oznake.append(s);
       });
+      // Neobvezna snov ob veri izobraževanja.
+      if (pod.snov) {
+        const s = document.createElement('span');
+        s.className = 'snov-oznaka';
+        s.textContent = pod.snov;
+        oznake.append(s);
+      }
 
       const url = '/api/gradivo/' + encodeURIComponent(pod.id) + '/datoteka';
       el('prenesi').href = url + '?prenesi=1';

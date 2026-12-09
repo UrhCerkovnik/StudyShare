@@ -323,6 +323,7 @@ input {
 .filtri {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   width: 100%;
   max-width: 1000px;
@@ -348,7 +349,7 @@ input {
 
 .filter {
   position: relative;
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
   padding: 8px 12px;
   border: 1px solid var(--rob);
@@ -389,8 +390,20 @@ input {
   text-overflow: ellipsis;
 }
 
-.filter select:focus {
+.filter select:focus,
+.filter input:focus {
   outline: none;
+}
+
+/* Prosti vnos predmeta, kadar predmetnika ni. */
+.filter input[type="text"] {
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--besedilo);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 /* ---------- Noga ---------- */
@@ -507,6 +520,8 @@ input {
 
 .nalaganje {
   width: min(480px, calc(100% - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
   padding: 0;
   border: 1px solid var(--rob);
   border-radius: 16px;
@@ -611,6 +626,24 @@ input {
   background-color: var(--ozadje);
   color: var(--besedilo-bled);
   cursor: not-allowed;
+}
+
+/* Besedilni predmet in neobvezna snov. */
+.polje input[type="text"] {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--rob);
+  border-radius: 10px;
+  background: var(--povrsina);
+  color: var(--besedilo);
+  font-size: 14px;
+}
+
+.polje input[type="text"]:focus-visible {
+  border-color: var(--zlata-temna);
+  outline: 2px solid var(--zlata-temna);
+  outline-offset: 0;
 }
 
 /* Izbira datoteke */

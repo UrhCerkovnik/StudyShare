@@ -11,7 +11,13 @@ const bcrypt = require('bcryptjs');
 
 const multer = require('multer');
 const crypto = require('crypto');
-const fakultete = require('./fakultete');
+// Skupna preverjanja in napisi kartic; JSON je isti, kot ga bere odjemalec.
+const solstvo = require('./public/izobrazevanje');
+const podatkiSol = {
+  os: require('./data/osnovna_sola.json'),
+  ss: require('./data/srednja_sola.json'),
+  fak: require('./data/fakultete.json')
+};
 
 const app = express();
 const server = http.createServer(app);
@@ -69,6 +75,15 @@ async function zagonBaze() {
     subject: 1
   });
 
+  // Veriga filtrov: stopnja, fakulteta, smer, letnik, predmet.
+  await database.collection('Materials').createIndex({
+    stopnja: 1,
+    fakulteta: 1,
+    smer: 1,
+    letnik: 1,
+    predmet: 1
+  });
+
   await database.collection('Materials').createIndex({ tags: 1 });
 
   await database.collection('Materials').createIndex({
@@ -97,72 +112,6 @@ async function zagonBaze() {
 
   process.on('SIGINT', ugasni);
   process.on('SIGTERM', ugasni);
-}
-
-// ==========================================
-// PREVERJANJE IZBRANE HIERARHIJE
-// ==========================================
-
-// Preveri, ali izbrana kombinacija obstaja v fakultete.js.
-function preveriIzbiro(podatki) {
-  const {
-    zavod,
-    fakulteta,
-    smer,
-    letnik,
-    predmet
-  } = podatki;
-
-  const z = fakultete.find(x => x.ime === zavod);
-
-  if (!z) return null;
-
-  let ustanova = null;
-  let izbranaSmer = null;
-  let izbraniLetnik = null;
-
-  // Zavodi z ustanovami.
-  if (z.imaUstanovo) {
-    ustanova = (z.ustanove || []).find(
-      x => x.ime === fakulteta
-    );
-
-    if (!ustanova) return null;
-
-    // Zavodi s smermi.
-    if (z.imaSmer) {
-      izbranaSmer = (ustanova.smeri || []).find(
-        x => x.ime === smer
-      );
-
-      if (!izbranaSmer) return null;
-    }
-  }
-
-  // Osnovna šola ima letnike neposredno pod zavodom.
-  const letniki = !z.imaUstanovo
-    ? z.letniki || []
-    : izbranaSmer
-      ? izbranaSmer.letniki || []
-      : [];
-
-  izbraniLetnik = letniki.find(
-    x => x.ime === letnik
-  );
-
-  if (!izbraniLetnik) return null;
-
-  if (!(izbraniLetnik.predmeti || []).includes(predmet)) {
-    return null;
-  }
-
-  return {
-    zavod: z,
-    ustanova,
-    smer: izbranaSmer,
-    letnik: izbraniLetnik,
-    predmet
-  };
 }
 
 // ==========================================
@@ -195,28 +144,19 @@ const upload = multer({
     destination: (req, file, cb) => {
       try {
         // Preverimo celotno hierarhijo še pred shranjevanjem.
-        const izbira = preveriIzbiro(req.body);
+        const izbira = solstvo.preveri(podatkiSol, req.body);
 
-        if (!izbira) {
-          return cb(
-            new Error('Izbrana kombinacija izobraževalnega zavoda ni veljavna.')
-          );
+        if (izbira.napaka) {
+          const napaka = new Error(izbira.napaka);
+          napaka.izobrazevanje = true;
+          return cb(napaka);
         }
 
-        const deliMape = [
-          izbira.zavod.ime
-        ];
-
-        if (izbira.ustanova) {
-          deliMape.push(izbira.ustanova.ime);
-        }
-
-        if (izbira.smer) {
-          deliMape.push(izbira.smer.ime);
-        }
-
-        deliMape.push(izbira.letnik.ime);
-        deliMape.push(izbira.predmet);
+        // Mapa sledi verigi, preskočena polja (npr. fakulteta pri OŠ) se ne dodajo.
+        const deliMape = [izbira.stopnja];
+        if (izbira.fakulteta) deliMape.push(izbira.fakulteta);
+        if (izbira.smer) deliMape.push(izbira.smer);
+        deliMape.push(String(izbira.letnik), izbira.predmet);
 
         const mapa = path.join(
           mapaUploads,
@@ -272,9 +212,7 @@ function naloziDatoteko(req, res, next) {
         napaka = 'Datoteka je prevelika (največ 20 MB).';
       } else if (err.code === 'LIMIT_FILE_COUNT') {
         napaka = 'Naložite lahko samo eno datoteko.';
-      } else if (err.message.includes('kombinacija')) {
-        napaka = err.message;
-      } else if (err.message.includes('format')) {
+      } else if (err.izobrazevanje || (err.message && err.message.includes('format'))) {
         napaka = err.message;
       }
 
@@ -370,34 +308,19 @@ function oznakaDatoteke(tip) {
   return 'pdf';
 }
 
-//Tema kartice: polje topic, sicer smer in letnik iz nalaganja
-function temaZapiska(m) {
-  if (typeof m.topic === 'string' && m.topic.trim()) return m.topic.trim();
-
-  return [m.program, m.year].filter(Boolean).join(' · ');
-}
-
 //Varnostno ujemanje iskalnega niza, brez posebnih znakov regularnega izraza
 function ujemanje(besedilo) {
   return new RegExp(besedilo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 }
 
-//Snov na kartici je topic ali "smer · letnik"; filter mora zadeti isto
-function pogojSnovi(snov) {
-  const i = snov.indexOf(' · ');
-
-  if (i === -1) return { $or: [{ topic: snov }, { program: snov }, { year: snov }] };
-
-  //Smer in letnik štejeta le, kadar topic ni vpisan
+//Predmet, vrstica izobraževanja in povezava za drobtino. Stara polja ostanejo rezerva.
+function poljaSolstva(m) {
   return {
-    $or: [
-      { topic: snov },
-      {
-        program: snov.slice(0, i),
-        year: snov.slice(i + 3),
-        $or: [{ topic: { $exists: false } }, { topic: null }, { topic: '' }]
-      }
-    ]
+    predmet: m.predmet || m.subject || '',
+    tema: solstvo.meta(m, podatkiSol),
+    filtri: solstvo.povezava(m),
+    // Snov je ločena od vrstice samo pri zapiskih z novo verigo.
+    snov: m.stopnja && typeof m.topic === 'string' ? m.topic.trim() : ''
   };
 }
 
@@ -521,11 +444,14 @@ function zapisKomentarja(k, imena, jaz) {
 
 //Podatki kartice brez poti do datoteke; ocena in shranitev prideta iz zbirk
 function karticaZapiska(m, avtor, shranjeno, ocena, shranitev) {
+  const sol = poljaSolstva(m);
   return {
     id: m._id.toString(),
     naslov: m.originalName || 'Zapisek',
-    predmet: m.subject || '',
-    tema: temaZapiska(m),
+    predmet: sol.predmet,
+    tema: sol.tema,
+    filtri: sol.filtri,
+    snov: sol.snov,
     tip: oznakaDatoteke(m.fileType),
     ocena: ocena ? ocena.vrednost : null,
     ocen: ocena ? ocena.stevilo : 0,
@@ -538,11 +464,12 @@ function karticaZapiska(m, avtor, shranjeno, ocena, shranitev) {
 
 //Kartica na profilu, z oceno iz zbirke Ratings
 function karticaProfila(m, ocena) {
+  const sol = poljaSolstva(m);
   return {
     id: m._id.toString(),
     naslov: m.originalName || 'Zapisek',
-    predmet: m.subject || '',
-    tema: temaZapiska(m),
+    predmet: sol.predmet,
+    tema: sol.tema,
     tip: oznakaDatoteke(m.fileType),
     ocena: ocena ? ocena.vrednost : null,
     ocen: ocena ? ocena.stevilo : 0
@@ -568,12 +495,6 @@ async function shranjeniNiz(req) {
   );
 
   return new Set(idjiShranjenih(u).map(x => String(x)));
-}
-
-//Neponovljeni nizi za spustne sezname, slovensko razvrščeni
-function urediNize(seznam) {
-  return [...new Set(seznam.filter(x => typeof x === 'string' && x))]
-    .sort((a, b) => a.localeCompare(b, 'sl'));
 }
 
 // ==========================================
@@ -613,6 +534,9 @@ function urediNize(seznam) {
     app.use(express.static(
       path.join(__dirname, 'public')
     ));
+
+    // Uradni podatki o šolah, samo za branje; odjemalec jih naloži enkrat.
+    app.use('/data', express.static(path.join(__dirname, 'data')));
 
     // ==========================================
     // STRANI
@@ -802,7 +726,8 @@ function urediNize(seznam) {
         const col = database.collection('Materials');
         const users = database.collection('Users');
         const projekcija = {
-          originalName: 1, subject: 1, topic: 1, program: 1, year: 1, fileType: 1
+          originalName: 1, subject: 1, topic: 1, program: 1, year: 1, fileType: 1,
+          faculty: 1, stopnja: 1, fakulteta: 1, smer: 1, letnik: 1, predmet: 1
         };
         //Manjkajoči zapiski se ne vrnejo, zato števec ujema kartice
         const [stevilo, zapiski, najdeni, povprecje, stSledilcev, avtorji, stevila] = await Promise.all([
@@ -1051,14 +976,6 @@ function urediNize(seznam) {
     });
 
     // ==========================================
-    // IZOBRAŽEVALNI ZAVODI
-    // ==========================================
-
-    app.get('/api/fakultete', zahtevajPrijavo, (req, res) => {
-      res.json(fakultete);
-    });
-
-    // ==========================================
     // NALAGANJE GRADIVA
     // ==========================================
 
@@ -1074,30 +991,19 @@ function urediNize(seznam) {
         console.log('Uporabnik:', req.session.userId);
 
         try {
-          const {
-            zavod,
-            fakulteta,
-            smer,
-            letnik,
-            predmet
-          } = req.body;
+          // Ponovno preverimo verigo; snov je neobvezno besedilo.
+          const izbira = solstvo.preveri(podatkiSol, req.body);
+          const snov = String(req.body.snov || '').trim();
 
-          // Ponovno preverimo izbrane podatke.
-          const izbira = preveriIzbiro({
-            zavod,
-            fakulteta,
-            smer,
-            letnik,
-            predmet
-          });
-
-          if (!izbira || !req.file) {
+          if (izbira.napaka || !req.file || snov.length > 200) {
             if (req.file) {
               fs.unlink(req.file.path, () => {});
             }
 
             return res.status(400).json({
-              napaka: 'Izberite veljaven izobraževalni zavod, ustanovo, smer, letnik, predmet in datoteko.'
+              napaka: izbira.napaka || (snov.length > 200
+                ? 'Snov je predolga (največ 200 znakov).'
+                : 'Izberite stopnjo, smer, letnik, predmet in datoteko.')
             });
           }
 
@@ -1118,30 +1024,14 @@ function urediNize(seznam) {
             userId: uporabnik._id,
             user: uporabnik.username,
 
-            // Izobraževalni zavod.
-            educationalInstitution: izbira.zavod.ime,
-            institutionType: izbira.zavod.tip,
-
-            // Ustanova.
-            institution: izbira.ustanova
-              ? izbira.ustanova.ime
-              : null,
-
-            // Staro polje faculty ostane zaradi združljivosti.
-            faculty: izbira.ustanova
-              ? izbira.ustanova.ime
-              : izbira.zavod.ime,
-
-            // Smer.
-            program: izbira.smer
-              ? izbira.smer.ime
-              : null,
-
-            // Letnik oziroma razred.
-            year: izbira.letnik.ime,
-
-            // Predmet.
+            // Nova veriga filtrov. subject ostane, da iskanje najde tudi predmet.
+            stopnja: izbira.stopnja,
+            fakulteta: izbira.fakulteta,
+            smer: izbira.smer,
+            letnik: izbira.letnik,
+            predmet: izbira.predmet,
             subject: izbira.predmet,
+            topic: snov,
 
             originalName: req.file.originalname
               .split('.')
@@ -1207,31 +1097,41 @@ function urediNize(seznam) {
     app.get('/api/zapiski', zahtevajPrijavo, async (req, res) => {
       try {
         const q = String(req.query.q || '').trim().slice(0, 80);
+        const stopnja = String(req.query.stopnja || '').trim();
         const fakulteta = String(req.query.fakulteta || '').trim();
+        const smer = String(req.query.smer || '').trim();
+        const letnik = String(req.query.letnik || '').trim();
         const predmet = String(req.query.predmet || '').trim();
-        const snov = String(req.query.snov || '').trim();
         const tip = String(req.query.tip || '').trim().toLowerCase();
         const stran = Math.max(1, parseInt(String(req.query.stran || '1'), 10) || 1);
         const naStran = 6;
         const col = database.collection('Materials');
         const klavzule = [];
 
-        if (fakulteta) klavzule.push({ faculty: fakulteta });
-        if (predmet) klavzule.push({ subject: predmet });
+        // Vsak izbran nivo zoži seznam; prazni nivoji se ne upoštevajo.
+        if (stopnja) klavzule.push({ stopnja });
+        if (fakulteta) klavzule.push({ fakulteta });
+        if (smer) klavzule.push({ smer });
+        if (letnik && Number.isInteger(Number(letnik))) klavzule.push({ letnik: Number(letnik) });
+        // Predmet zadene novo polje ali predmet starega zapiska.
+        if (predmet) klavzule.push({ $or: [{ predmet }, { subject: predmet }] });
         if (tip === 'jpg' || tip === 'jpeg') klavzule.push({ fileType: { $in: ['jpg', 'jpeg'] } });
         else if (tip === 'pdf' || tip === 'png') klavzule.push({ fileType: tip });
-        if (snov) klavzule.push(pogojSnovi(snov));
 
-        //Iskanje po naslovu, predmetu in snovi; smer in letnik sta rezerva za topic
+        // Iskanje po naslovu, predmetu, snovi in novi verigi.
         if (q) {
           const r = ujemanje(q);
           klavzule.push({
             $or: [
               { originalName: r },
               { subject: r },
+              { predmet: r },
               { topic: r },
               { program: r },
-              { year: r }
+              { year: r },
+              { stopnja: r },
+              { fakulteta: r },
+              { smer: r }
             ]
           });
         }
@@ -1240,11 +1140,8 @@ function urediNize(seznam) {
         //Razvrstitev po povprečju iz zbirke Ratings; zapiski brez ocene so na koncu
         const poOceni = String(req.query.sort || '') === 'ocena';
 
-        const [skupaj, fakultete, predmeti, osnutki, shranjeni] = await Promise.all([
+        const [skupaj, shranjeni] = await Promise.all([
           col.countDocuments(pogoj),
-          col.distinct('faculty'),
-          col.distinct('subject'),
-          col.find({}, { projection: { topic: 1, program: 1, year: 1 } }).toArray(),
           shranjeniNiz(req)
         ]);
 
@@ -1273,9 +1170,6 @@ function urediNize(seznam) {
           skupaj,
           stran: stranOk,
           naStran,
-          fakultete: urediNize(fakultete),
-          predmeti: urediNize(predmeti),
-          snovi: urediNize(osnutki.map(temaZapiska)),
           zapiski: seznam.map(m => karticaZapiska(
             m,
             imena.get(String(m.userId)),
