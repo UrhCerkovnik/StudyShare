@@ -17,10 +17,10 @@
       <span class="znamka-ime">StudyShare</span>
     </a>
 
-    <form class="glava-iskanje" action="/main" role="search">
+    <form class="glava-iskanje" action="/zapiski" role="search">
       <div class="iskalno-polje">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input type="search" name="iskanje" placeholder="Išči po predmetih, zapiskih ali ključnih besedah" aria-label="Iskanje">
+        <input type="search" name="q" placeholder="Išči po predmetih, zapiskih ali ključnih besedah" aria-label="Iskanje">
       </div>
     </form>
 
@@ -144,11 +144,12 @@
       return deli.map(d => d.charAt(0).toUpperCase()).join('') || '?';
     }
 
-    //Kartica enega lastnega zapiska z odpiranjem in prenosom
+    //Kartica lastnega zapiska; klik odpre stran s predogledom
     function kartica(m) {
       const tip = ['pdf', 'png', 'jpg'].includes(m.tip) ? m.tip : 'pdf';
-      const clanek = document.createElement('article');
-      clanek.className = 'kartica-zapiska';
+      const clanek = document.createElement('a');
+      clanek.className = 'kartica-zapiska kartica-' + tip;
+      clanek.href = '/zapiski/' + encodeURIComponent(m.id);
 
       const vrh = document.createElement('div');
       vrh.className = 'kartica-vrh';
@@ -177,18 +178,6 @@
         clanek.append(tema);
       }
 
-      const akcije = document.createElement('div');
-      akcije.className = 'kartica-akcije';
-      const odpri = document.createElement('a');
-      odpri.href = '/api/gradivo/' + encodeURIComponent(m.id) + '/datoteka';
-      odpri.target = '_blank';
-      odpri.rel = 'noopener';
-      odpri.textContent = 'Odpri';
-      const prenesi = document.createElement('a');
-      prenesi.href = '/api/gradivo/' + encodeURIComponent(m.id) + '/datoteka?prenesi=1';
-      prenesi.textContent = 'Prenesi';
-      akcije.append(odpri, prenesi);
-      clanek.append(akcije);
       return clanek;
     }
 

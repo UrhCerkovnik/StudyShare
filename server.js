@@ -364,6 +364,93 @@ function temaZapiska(m) {
   return [m.program, m.year].filter(Boolean).join(' · ');
 }
 
+//Varnostno ujemanje iskalnega niza, brez posebnih znakov regularnega izraza
+function ujemanje(besedilo) {
+  return new RegExp(besedilo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+}
+
+//Snov na kartici je topic ali "smer · letnik"; filter mora zadeti isto
+function pogojSnovi(snov) {
+  const i = snov.indexOf(' · ');
+
+  if (i === -1) return { $or: [{ topic: snov }, { program: snov }, { year: snov }] };
+
+  //Smer in letnik štejeta le, kadar topic ni vpisan
+  return {
+    $or: [
+      { topic: snov },
+      {
+        program: snov.slice(0, i),
+        year: snov.slice(i + 3),
+        $or: [{ topic: { $exists: false } }, { topic: null }, { topic: '' }]
+      }
+    ]
+  };
+}
+
+//Ocena zapiska samo, če ima vsaj eno oceno; prazen seznam ni ocena
+function ocenaZapiska(m) {
+  const n = Array.isArray(m.ratings) ? m.ratings.length : 0;
+
+  if (!n || typeof m.avgRating !== 'number' || !Number.isFinite(m.avgRating)) return null;
+
+  return { vrednost: m.avgRating.toFixed(1), stevilo: n };
+}
+
+//Ime avtorja: nastavljeno ime profila, sicer uporabniško ime
+function imeAvtorja(u) {
+  if (typeof u?.name === 'string' && u.name.trim()) return u.name.trim();
+
+  return u?.username || '';
+}
+
+//En poizvedek za imena vseh avtorjev na trenutni strani
+async function imenaAvtorjev(seznam) {
+  const idji = [];
+  const videno = new Set();
+
+  for (const m of seznam) {
+    const s = m.userId?.toString();
+
+    if (s && ObjectId.isValid(s) && !videno.has(s)) {
+      videno.add(s);
+      idji.push(new ObjectId(s));
+    }
+  }
+
+  if (!idji.length) return new Map();
+
+  const uporabniki = await database.collection('Users').find(
+    { _id: { $in: idji } },
+    { projection: { name: 1, username: 1 } }
+  ).toArray();
+
+  return new Map(uporabniki.map(u => [u._id.toString(), imeAvtorja(u)]));
+}
+
+//Podatki kartice brez poti do datoteke
+function karticaZapiska(m, avtor) {
+  const ocena = ocenaZapiska(m);
+
+  return {
+    id: m._id.toString(),
+    naslov: m.originalName || 'Zapisek',
+    predmet: m.subject || '',
+    tema: temaZapiska(m),
+    tip: oznakaDatoteke(m.fileType),
+    ocena: ocena ? ocena.vrednost : null,
+    ocen: ocena ? ocena.stevilo : 0,
+    avtor: avtor || m.user || '',
+    datum: m.uploadDate || null
+  };
+}
+
+//Neponovljeni nizi za spustne sezname, slovensko razvrščeni
+function urediNize(seznam) {
+  return [...new Set(seznam.filter(x => typeof x === 'string' && x))]
+    .sort((a, b) => a.localeCompare(b, 'sl'));
+}
+
 // ==========================================
 // ZAGON STREŽNIKA
 // ==========================================
@@ -427,6 +514,18 @@ function temaZapiska(m) {
       res.sendFile(
         path.join(__dirname, 'private', 'profil.html')
       );
+    });
+
+    //Brskanje po zapiskih, samo za prijavljene
+    app.get('/zapiski', zahtevajStran, (req, res) => {
+      res.sendFile(path.join(__dirname, 'private', 'zapiski.html'));
+    });
+
+    //Stran enega zapiska; predogled bere obstoječo pot datoteke
+    app.get('/zapiski/:id', zahtevajStran, (req, res) => {
+      if (!ObjectId.isValid(req.params.id)) return res.redirect('/zapiski');
+
+      res.sendFile(path.join(__dirname, 'private', 'zapisek.html'));
     });
 
     // ==========================================
@@ -779,6 +878,94 @@ function temaZapiska(m) {
         }
       }
     );
+
+    //Seznam zapiskov: filtri, iskanje, razvrstitev in strani po 6
+    app.get('/api/zapiski', zahtevajPrijavo, async (req, res) => {
+      try {
+        const q = String(req.query.q || '').trim().slice(0, 80);
+        const fakulteta = String(req.query.fakulteta || '').trim();
+        const predmet = String(req.query.predmet || '').trim();
+        const snov = String(req.query.snov || '').trim();
+        const tip = String(req.query.tip || '').trim().toLowerCase();
+        const stran = Math.max(1, parseInt(String(req.query.stran || '1'), 10) || 1);
+        const naStran = 6;
+        const col = database.collection('Materials');
+        const klavzule = [];
+
+        if (fakulteta) klavzule.push({ faculty: fakulteta });
+        if (predmet) klavzule.push({ subject: predmet });
+        if (tip === 'jpg' || tip === 'jpeg') klavzule.push({ fileType: { $in: ['jpg', 'jpeg'] } });
+        else if (tip === 'pdf' || tip === 'png') klavzule.push({ fileType: tip });
+        if (snov) klavzule.push(pogojSnovi(snov));
+
+        //Iskanje po naslovu, predmetu in snovi; smer in letnik sta rezerva za topic
+        if (q) {
+          const r = ujemanje(q);
+          klavzule.push({
+            $or: [
+              { originalName: r },
+              { subject: r },
+              { topic: r },
+              { program: r },
+              { year: r }
+            ]
+          });
+        }
+
+        const pogoj = klavzule.length ? { $and: klavzule } : {};
+        //Polje avgRating na gradivu že obstaja, zato je razvrstitev po oceni dovoljena
+        const sort = String(req.query.sort || '') === 'ocena'
+          ? { avgRating: -1, uploadDate: -1 }
+          : { uploadDate: -1 };
+
+        const [skupaj, fakultete, predmeti, osnutki] = await Promise.all([
+          col.countDocuments(pogoj),
+          col.distinct('faculty'),
+          col.distinct('subject'),
+          col.find({}, { projection: { topic: 1, program: 1, year: 1 } }).toArray()
+        ]);
+
+        const stranOk = Math.min(stran, Math.max(1, Math.ceil(skupaj / naStran) || 1));
+        const seznam = await col.find(pogoj).sort(sort)
+          .skip((stranOk - 1) * naStran).limit(naStran).toArray();
+        const imena = await imenaAvtorjev(seznam);
+
+        res.json({
+          skupaj,
+          stran: stranOk,
+          naStran,
+          fakultete: urediNize(fakultete),
+          predmeti: urediNize(predmeti),
+          snovi: urediNize(osnutki.map(temaZapiska)),
+          zapiski: seznam.map(m => karticaZapiska(m, imena.get(String(m.userId))))
+        });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Podrobnosti enega zapiska za stransko ploščo
+    app.get('/api/zapiski/:id', zahtevajPrijavo, async (req, res) => {
+      try {
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
+        const m = await database.collection('Materials').findOne({
+          _id: new ObjectId(req.params.id)
+        });
+
+        if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+
+        const imena = await imenaAvtorjev([m]);
+
+        res.json(karticaZapiska(m, imena.get(String(m.userId))));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
 
     //Odpre ali prenese datoteko, ki jo je shranilo nalaganje (?prenesi=1)
     app.get('/api/gradivo/:id/datoteka', zahtevajPrijavo, async (req, res) => {

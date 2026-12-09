@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StudyShare – Brskaj po zapiskih</title>
+  <link rel="stylesheet" href="/main.css">
+</head>
+<body class="stran profil brskanje">
+
+  <!-- Glava: logotip, iskanje, nalaganje in avatar -->
+  <header class="glava">
+    <a class="znamka" href="/main" aria-label="StudyShare domov">
+      <span class="logo logo-majhen" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4H10a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H3.5A1.5 1.5 0 0 1 2 16.5z"/><path d="M22 5.5A1.5 1.5 0 0 0 20.5 4H14a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6.5a1.5 1.5 0 0 0 1.5-1.5z"/></svg>
+      </span>
+      <span class="znamka-ime">StudyShare</span>
+    </a>
+
+    <form class="glava-iskanje" id="iskanje" role="search">
+      <div class="iskalno-polje">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="q" name="q" placeholder="Išči po predmetih, zapiskih ali ključnih besedah" aria-label="Iskanje">
+      </div>
+    </form>
+
+    <div class="glava-desno">
+      <a class="gumb gumb-glavni" href="/main#nalozi">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+        Naloži zapiske
+      </a>
+      <div class="uporabnik">
+        <a class="avatar" id="avatar" href="/profil" aria-label="Moj profil">?</a>
+        <button type="button" class="avatar-gumb" id="avatarGumb" aria-haspopup="menu" aria-expanded="false" aria-controls="meni" aria-label="Uporabniški meni">
+          <svg class="puscica" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="meni" id="meni" role="menu" hidden>
+          <p class="meni-ime" id="ime"></p>
+          <a class="meni-gumb" role="menuitem" href="/profil">Moj profil</a>
+          <button type="button" class="meni-gumb" id="odjava" role="menuitem">Odjava</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="vsebina">
+    <!-- Filtri po fakulteti, predmetu, snovi in tipu datoteke -->
+    <div class="filtri">
+      <div class="filtri-naslov">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg>
+        Filtri
+      </div>
+      <label class="filter">
+        <span class="filter-oznaka">Fakulteta</span>
+        <select id="fakulteta"><option value="">Vse fakultete</option></select>
+      </label>
+      <label class="filter">
+        <span class="filter-oznaka">Predmet</span>
+        <select id="predmet"><option value="">Vsi predmeti</option></select>
+      </label>
+      <label class="filter">
+        <span class="filter-oznaka">Snov</span>
+        <select id="snov"><option value="">Vse snovi</option></select>
+      </label>
+      <label class="filter">
+        <span class="filter-oznaka">Tip datoteke</span>
+        <select id="tip">
+          <option value="">PDF, PNG, JPG</option>
+          <option value="pdf">PDF</option>
+          <option value="png">PNG</option>
+          <option value="jpg">JPG</option>
+        </select>
+      </label>
+      <button type="button" class="gumb-besedilo" id="ponastavi">Ponastavi</button>
+    </div>
+
+    <div class="seznam-glava">
+      <h1>Brskaj po zapiskih <span class="stevec" id="stevec"></span></h1>
+      <label class="sortiranje">Sortiraj po
+        <select id="sort" aria-label="Razvrstitev">
+          <option value="">Najnovejše</option>
+          <option value="ocena">Ocena: padajoče</option>
+        </select>
+      </label>
+    </div>
+
+    <div id="seznam"></div>
+
+    <div class="strani">
+      <p class="obseg" id="obseg"></p>
+      <nav class="strani-gumbi" id="strani" aria-label="Strani"></nav>
+    </div>
+  </main>
+
+  <footer class="noga">
+    <span class="noga-ime">StudyShare</span>
+    <nav class="noga-povezave" aria-label="Noga">
+      <a href="#">Smernice skupnosti</a>
+      <a href="#">Pomoč</a>
+    </nav>
+  </footer>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+    //Ikona datoteke in zaznamek; zaznamek nima shrambe
+    const IKONA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+    const ZAZNAMEK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>';
+
+    //Slovenska oblika števila zadetkov
+    function rezultatov(n) {
+      const e = n % 100, d = n % 10;
+      if (e !== 11 && d === 1) return n + ' rezultat';
+      if (e !== 12 && d === 2) return n + ' rezultata';
+      if (e !== 13 && e !== 14 && (d === 3 || d === 4)) return n + ' rezultati';
+      return n + ' rezultatov';
+    }
+
+    //Slovenska oblika besede zapisek
+    function zapiskov(n) {
+      const e = n % 100, d = n % 10;
+      if ((e < 10 || e > 20) && d === 1) return 'zapisek';
+      if ((e < 10 || e > 20) && d === 2) return 'zapiska';
+      if ((e < 10 || e > 20) && (d === 3 || d === 4)) return 'zapiski';
+      return 'zapiskov';
+    }
+
+    //Naslov strani ohrani trenutne filtre
+    function naslovStrani(n) {
+      const p = new URLSearchParams(location.search);
+      if (n <= 1) p.delete('stran');
+      else p.set('stran', String(n));
+      const s = p.toString();
+      return '/zapiski' + (s ? '?' + s : '');
+    }
+
+    //Zamenja naslov in ob tem pobriše številko strani, razen če je podana
+    function pojdi(sprememba) {
+      const p = new URLSearchParams(location.search);
+      for (const [k, v] of Object.entries(sprememba)) {
+        if (v) p.set(k, v);
+        else p.delete(k);
+      }
+      if (!Object.hasOwn(sprememba, 'stran')) p.delete('stran');
+      const s = p.toString();
+      location.href = '/zapiski' + (s ? '?' + s : '');
+    }
+
+    //Napolni spustni seznam in obdrži izbrano vrednost
+    function napolni(select, vrednosti, napis, izbrano) {
+      const vse = vrednosti.slice();
+      if (izbrano && !vse.includes(izbrano)) vse.unshift(izbrano);
+      select.replaceChildren(new Option(napis, ''), ...vse.map(v => new Option(v, v)));
+      select.value = izbrano && [...select.options].some(o => o.value === izbrano) ? izbrano : '';
+    }
+
+    //Kartica zapiska; klik odpre predogled, zaznamek ne naredi nič
+    function kartica(m) {
+      const tip = ['pdf', 'png', 'jpg'].includes(m.tip) ? m.tip : 'pdf';
+      const clanek = document.createElement('a');
+      clanek.className = 'kartica-zapiska kartica-' + tip;
+      clanek.href = '/zapiski/' + encodeURIComponent(m.id);
+
+      const vrh = document.createElement('div');
+      vrh.className = 'kartica-vrh';
+      const ikona = document.createElement('span');
+      ikona.className = 'ikona ikona-' + tip;
+      ikona.innerHTML = IKONA;
+      const znacka = document.createElement('span');
+      znacka.className = 'znacka znacka-' + tip;
+      znacka.textContent = tip.toUpperCase();
+      vrh.append(ikona, znacka);
+
+      const naslov = document.createElement('h3');
+      naslov.textContent = m.naslov || '';
+      clanek.append(vrh, naslov);
+
+      if (m.predmet) {
+        const predmet = document.createElement('span');
+        predmet.className = 'predmet-oznaka';
+        predmet.textContent = m.predmet;
+        clanek.append(predmet);
+      }
+      if (m.tema) {
+        const tema = document.createElement('p');
+        tema.className = 'tema';
+        tema.textContent = m.tema;
+        clanek.append(tema);
+      }
+
+      const spodaj = document.createElement('div');
+      spodaj.className = 'kartica-spodaj';
+      const ocena = document.createElement('span');
+      ocena.className = 'ocena-mini';
+      const zvezda = document.createElement('span');
+      zvezda.className = 'zvezda';
+      zvezda.textContent = '★';
+      ocena.append(zvezda);
+      if (m.ocena) {
+        ocena.append(document.createTextNode(' ' + m.ocena + ' '));
+        const st = document.createElement('span');
+        st.className = 'ocena-st';
+        st.textContent = '(' + m.ocen + ')';
+        ocena.append(st);
+      } else {
+        ocena.append(document.createTextNode(' –'));
+      }
+      const avtor = document.createElement('span');
+      avtor.className = 'avtor-ime';
+      avtor.textContent = m.avtor || '';
+      const zaznamek = document.createElement('span');
+      zaznamek.className = 'shrani-ikona';
+      zaznamek.title = 'Shranjevanje še ni na voljo';
+      zaznamek.innerHTML = ZAZNAMEK;
+      zaznamek.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+      spodaj.append(ocena, avtor, zaznamek);
+      clanek.append(spodaj);
+      return clanek;
+    }
+
+    //Gumb strani ali onemogočena puščica
+    function gumbStrani(n, besedilo, aktiven, onemogocen) {
+      if (onemogocen) {
+        const s = document.createElement('span');
+        s.className = 'stran-gumb onemogocen';
+        s.textContent = besedilo;
+        return s;
+      }
+      const a = document.createElement('a');
+      a.className = 'stran-gumb' + (aktiven ? ' aktivna' : '');
+      a.href = naslovStrani(n);
+      a.textContent = besedilo;
+      if (aktiven) a.setAttribute('aria-current', 'page');
+      return a;
+    }
+
+    //Nariše zadetke, števec in strani
+    function narisi(pod) {
+      el('stevec').textContent = rezultatov(pod.skupaj);
+      const od = pod.skupaj ? (pod.stran - 1) * pod.naStran + 1 : 0;
+      const doSt = Math.min(pod.stran * pod.naStran, pod.skupaj);
+      el('obseg').textContent = od + '–' + doSt + ' od ' + pod.skupaj + ' ' + zapiskov(pod.skupaj);
+
+      const seznam = el('seznam');
+      seznam.replaceChildren();
+      if (!pod.zapiski.length) {
+        const p = document.createElement('p');
+        p.className = 'prazen';
+        p.textContent = 'Ni zapiskov za to izbiro.';
+        seznam.append(p);
+      } else {
+        const mreza = document.createElement('div');
+        mreza.className = 'mreza';
+        pod.zapiski.forEach(m => mreza.append(kartica(m)));
+        seznam.append(mreza);
+      }
+
+      const strani = Math.max(1, Math.ceil(pod.skupaj / pod.naStran));
+      const nav = el('strani');
+      nav.replaceChildren();
+      nav.hidden = strani <= 1;
+      if (strani <= 1) return;
+      const odG = strani <= 7 ? 1 : Math.max(1, Math.min(pod.stran - 2, strani - 4));
+      const doG = strani <= 7 ? strani : odG + 4;
+      nav.append(gumbStrani(pod.stran - 1, '‹', false, pod.stran <= 1));
+      for (let i = odG; i <= doG; i++) nav.append(gumbStrani(i, String(i), i === pod.stran, false));
+      nav.append(gumbStrani(pod.stran + 1, '›', false, pod.stran >= strani));
+    }
+
+    //Meni, iskanje in filtri
+    const meni = el('meni');
+    el('avatarGumb').addEventListener('click', (e) => {
+      e.stopPropagation();
+      meni.hidden = !meni.hidden;
+      el('avatarGumb').setAttribute('aria-expanded', String(!meni.hidden));
+    });
+    document.addEventListener('click', (e) => { if (!meni.contains(e.target)) meni.hidden = true; });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') meni.hidden = true; });
+    el('odjava').addEventListener('click', async () => {
+      await fetch('/api/logout', { method: 'POST' });
+      location.href = '/';
+    });
+
+    const parametri = new URLSearchParams(location.search);
+    el('q').value = parametri.get('q') || '';
+    el('sort').value = parametri.get('sort') === 'ocena' ? 'ocena' : '';
+    el('tip').value = ['pdf', 'png', 'jpg'].includes(parametri.get('tip')) ? parametri.get('tip') : '';
+
+    el('iskanje').addEventListener('submit', (e) => {
+      e.preventDefault();
+      pojdi({ q: el('q').value.trim() });
+    });
+    el('sort').addEventListener('change', () => pojdi({ sort: el('sort').value }));
+    ['fakulteta', 'predmet', 'snov', 'tip'].forEach(id => {
+      el(id).addEventListener('change', () => pojdi({ [id]: el(id).value }));
+    });
+    el('ponastavi').addEventListener('click', () => {
+      pojdi({ fakulteta: '', predmet: '', snov: '', tip: '' });
+    });
+
+    //Ime v glavi
+    fetch('/api/me').then(r => r.ok ? r.json() : null).then(u => {
+      if (!u) return;
+      const ime = (typeof u.name === 'string' && u.name.trim()) ? u.name.trim() : u.username;
+      el('ime').textContent = ime;
+      el('avatar').textContent = ime.charAt(0).toUpperCase();
+    });
+
+    //Seznam z istega naslova, filtri ostanejo v poizvedbi
+    fetch('/api/zapiski' + location.search)
+      .then(r => {
+        if (r.status === 401) { location.href = '/'; return null; }
+        if (!r.ok) throw new Error();
+        return r.json();
+      })
+      .then(pod => {
+        if (!pod) return;
+        napolni(el('fakulteta'), pod.fakultete, 'Vse fakultete', parametri.get('fakulteta') || '');
+        napolni(el('predmet'), pod.predmeti, 'Vsi predmeti', parametri.get('predmet') || '');
+        napolni(el('snov'), pod.snovi, 'Vse snovi', parametri.get('snov') || '');
+        narisi(pod);
+      })
+      .catch(() => {
+        const p = document.createElement('p');
+        p.className = 'prazen';
+        p.textContent = 'Seznama ni mogoče naložiti.';
+        el('seznam').replaceChildren(p);
+      });
+  </script>
+</body>
+</html>
