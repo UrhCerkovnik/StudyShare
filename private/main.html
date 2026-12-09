@@ -89,6 +89,12 @@
         <button type="reset" class="gumb-besedilo">Ponastavi</button>
       </div>
     </form>
+
+    <!-- Seznam naloženih zapiskov -->
+    <section class="seznam" aria-labelledby="seznamNaslov">
+      <h2 id="seznamNaslov">Zapiski</h2>
+      <div class="kartice" id="seznam"></div>
+    </section>
   </main>
 
   <footer class="noga">
@@ -98,6 +104,50 @@
       <a href="#">Pomoč</a>
     </nav>
   </footer>
+
+  <!-- Okno za nalaganje zapiska -->
+  <dialog class="okno" id="naloziOkno">
+    <form class="okno-obrazec" id="naloziObrazec">
+      <div class="okno-glava">
+        <h2>Naloži zapiske</h2>
+        <button type="button" class="okno-zapri" id="zapriNalaganje" aria-label="Zapri">×</button>
+      </div>
+
+      <label class="polje">
+        <span>Naslov</span>
+        <input name="title" maxlength="120" required autofocus>
+      </label>
+
+      <div class="vrstica-polj">
+        <label class="polje">
+          <span>Fakulteta</span>
+          <input name="faculty" maxlength="80" required>
+        </label>
+        <label class="polje">
+          <span>Predmet</span>
+          <input name="subject" maxlength="80" required>
+        </label>
+        <label class="polje">
+          <span>Tema</span>
+          <input name="topic" maxlength="80" required>
+        </label>
+      </div>
+
+      <label class="polje">
+        <span>Opis (neobvezno)</span>
+        <textarea name="description" maxlength="500" rows="2"></textarea>
+      </label>
+
+      <label class="spust" id="spust">
+        <input type="file" id="datoteka" name="datoteka" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" required>
+        <span id="imeDatoteke">Povleci datoteko sem ali klikni za izbiro</span>
+        <small>PDF, PNG ali JPG, največ 10 MB</small>
+      </label>
+
+      <p class="obrazec-napaka" id="obrazecNapaka" aria-live="polite"></p>
+      <button type="submit" class="gumb gumb-glavni" id="objaviGumb">Objavi zapiske</button>
+    </form>
+  </dialog>
 
   <script src="/socket.io/socket.io.js"></script>
   <script>
@@ -149,6 +199,126 @@
       await fetch('/api/logout', { method: 'POST' });
       window.location.href = '/';
     }
+
+    //Doda eno kartico zapiska na seznam
+    function dodajKartico(m) {
+      const tip = ['pdf', 'png', 'jpg'].includes(m.fileType) ? m.fileType : 'pdf';
+      const clanek = document.createElement('article');
+      clanek.className = 'kartica';
+
+      const znacka = document.createElement('span');
+      znacka.className = 'znacka znacka-' + tip;
+      znacka.textContent = tip.toUpperCase();
+
+      const besedilo = document.createElement('div');
+      besedilo.className = 'kartica-besedilo';
+
+      const naslov = document.createElement('h3');
+      naslov.textContent = m.title || '';
+      const meta = document.createElement('p');
+      meta.className = 'kartica-meta';
+      meta.textContent = [m.faculty, m.subject, m.topic].filter(Boolean).join(' · ');
+      besedilo.append(naslov, meta);
+
+      //Opis pokažemo samo, če je bil vpisan
+      if (m.description) {
+        const opis = document.createElement('p');
+        opis.className = 'kartica-opis';
+        opis.textContent = m.description;
+        besedilo.append(opis);
+      }
+
+      const avtor = document.createElement('p');
+      avtor.className = 'kartica-avtor';
+      const datum = m.createdAt ? new Date(m.createdAt).toLocaleDateString('sl-SI') : '';
+      avtor.textContent = [m.uploader, datum].filter(Boolean).join(' · ');
+      besedilo.append(avtor);
+
+      const akcije = document.createElement('div');
+      akcije.className = 'kartica-akcije';
+      const odpri = document.createElement('a');
+      odpri.href = '/api/materials/' + m._id + '/datoteka';
+      odpri.target = '_blank';
+      odpri.rel = 'noopener';
+      odpri.textContent = 'Odpri';
+      const prenesi = document.createElement('a');
+      prenesi.href = '/api/materials/' + m._id + '/datoteka?prenesi=1';
+      prenesi.textContent = 'Prenesi';
+      akcije.append(odpri, prenesi);
+
+      clanek.append(znacka, besedilo, akcije);
+      return clanek;
+    }
+
+    //Naloži seznam zapiskov iz strežnika
+    async function naloziSeznam() {
+      const seznam = el('seznam');
+      seznam.replaceChildren();
+      const r = await fetch('/api/materials');
+      if (r.status === 401) { window.location.href = '/'; return; }
+      const podatki = await r.json();
+      if (!Array.isArray(podatki) || podatki.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'prazen';
+        p.textContent = 'Ni še naloženih zapiskov.';
+        seznam.append(p);
+        return;
+      }
+      podatki.forEach((m) => seznam.append(dodajKartico(m)));
+    }
+
+    //Pokaže ime izbrane datoteke v črtkanem območju
+    const vnosDatoteke = el('datoteka');
+    const spust = el('spust');
+    function pokaziIme() {
+      const f = vnosDatoteke.files[0];
+      el('imeDatoteke').textContent = f ? f.name : 'Povleci datoteko sem ali klikni za izbiro';
+    }
+    vnosDatoteke.addEventListener('change', pokaziIme);
+    spust.addEventListener('dragover', (e) => { e.preventDefault(); spust.classList.add('nad'); });
+    spust.addEventListener('dragleave', () => spust.classList.remove('nad'));
+    spust.addEventListener('drop', (e) => {
+      e.preventDefault();
+      spust.classList.remove('nad');
+      if (e.dataTransfer.files.length) {
+        vnosDatoteke.files = e.dataTransfer.files;
+        pokaziIme();
+      }
+    });
+
+    //Odpre in zapre okno za nalaganje
+    el('naloziGumb').addEventListener('click', () => {
+      el('obrazecNapaka').textContent = '';
+      el('naloziObrazec').reset();
+      pokaziIme();
+      el('naloziOkno').showModal();
+    });
+    el('zapriNalaganje').addEventListener('click', () => el('naloziOkno').close());
+
+    //Pošlje obrazec na strežnik in osveži seznam
+    el('naloziObrazec').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const gumb = el('objaviGumb');
+      const napaka = el('obrazecNapaka');
+      napaka.textContent = '';
+      gumb.disabled = true;
+      try {
+        const r = await fetch('/api/materials', { method: 'POST', body: new FormData(e.target) });
+        const podatki = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          napaka.textContent = podatki.napaka || 'Nalaganje ni uspelo';
+          return;
+        }
+        el('naloziOkno').close();
+        await naloziSeznam();
+      } catch (err) {
+        napaka.textContent = 'Napaka pri povezavi s strežnikom.';
+      } finally {
+        gumb.disabled = false;
+      }
+    });
+
+    naloziSeznam();
   </script>
 </body>
 </html>

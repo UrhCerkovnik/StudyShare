@@ -7,11 +7,32 @@ const { MongoClient, ObjectId } = require('mongodb');
 const session = require('express-session');
 const { MongoStore } = require('connect-mongo');
 const bcrypt = require('bcryptjs');
+//Nalaganje datotek iz obrazca (večdelni zahtevek)
+const multer = require('multer');
+//Naključno ime, pod katerim se datoteka shrani na disk
+const crypto = require('crypto');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 const port = 3000;
+
+//Mapa na disku, kamor se shranijo naložene datoteke (ni javno dostopna)
+const mapaNalaganja = path.join(__dirname, 'uploads');
+//Največja dovoljena velikost ene datoteke
+const najvecjaVelikost = 10 * 1024 * 1024;
+//Dovoljeni tipi datotek: mime tip -> oznaka za značko in zapis
+const dovoljeniTipi = {
+  'application/pdf': 'pdf',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+};
+//Dovoljene končnice imena za vsako oznako
+const dovoljeneKoncnice = {
+  pdf: ['.pdf'],
+  png: ['.png'],
+  jpg: ['.jpg', '.jpeg'],
+};
 
 let database;
 let client;
@@ -63,6 +84,81 @@ function zahtevajPrijavo(req, res, next) {
 function zahtevajStran(req, res, next) {
   if (!req.session.userId) return res.redirect('/');
   next();
+}
+
+//Obreže vnos in zavrne prazno ali predolgo vrednost
+function obveznoBesedilo(vrednost, najvec, imePolja) {
+  const s = String(vrednost || '').trim();
+  if (!s) return { napaka: `Vnesite ${imePolja}` };
+  if (s.length > najvec) return { napaka: `${imePolja} je predolgo` };
+  return { vrednost: s };
+}
+
+//Preveri prve bajte, da vsebina res ustreza priponi in mime tipu
+function vsebinaUstreza(pot, oznaka) {
+  let fd;
+  try {
+    fd = fs.openSync(pot, 'r');
+    const buf = Buffer.alloc(8);
+    const n = fs.readSync(fd, buf, 0, 8, 0);
+    if (oznaka === 'pdf') return n >= 4 && buf.toString('ascii', 0, 4) === '%PDF';
+    if (oznaka === 'png') return n >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    if (oznaka === 'jpg') return n >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+//Odstrani datoteko z diska, če je nalaganje zavrnjeno ali zapis v bazo ne uspe
+function pobrisiNalozano(ime) {
+  if (!ime) return;
+  fs.unlink(path.join(mapaNalaganja, path.basename(ime)), () => {});
+}
+
+//Shrani datoteko v mapo uploads pod naključnim imenom
+const shramba = multer.diskStorage({
+  destination: (req, file, cb) => {
+    fs.mkdir(mapaNalaganja, { recursive: true }, (err) => {
+      if (err) {
+        console.error(err);
+        return cb(new Error('Mape za nalaganje ni mogoče ustvariti. Preverite mapo uploads.'));
+      }
+      cb(null, mapaNalaganja);
+    });
+  },
+  filename: (req, file, cb) => {
+    const koncnica = path.extname(file.originalname).toLowerCase();
+    cb(null, crypto.randomBytes(16).toString('hex') + koncnica);
+  },
+});
+
+//Sprejme eno datoteko PDF, PNG ali JPG, veliko največ 10 MB
+const nalaganje = multer({
+  storage: shramba,
+  limits: { fileSize: najvecjaVelikost, files: 1, fields: 10 },
+  fileFilter: (req, file, cb) => {
+    const oznaka = dovoljeniTipi[file.mimetype];
+    const koncnica = path.extname(file.originalname).toLowerCase();
+    if (!oznaka || !dovoljeneKoncnice[oznaka].includes(koncnica)) {
+      return cb(new Error('Dovoljene so samo datoteke PDF, PNG in JPG'));
+    }
+    cb(null, true);
+  },
+});
+
+//Pretvori napako multerja v kratek JSON odgovor v slovenščini
+function sprejmiDatoteko(req, res, next) {
+  nalaganje.single('datoteka')(req, res, (err) => {
+    if (!err) return next();
+    let sporocilo = err.message || 'Nalaganje ni uspelo';
+    if (err.code === 'LIMIT_FILE_SIZE') sporocilo = 'Datoteka je prevelika (največ 10 MB)';
+    if (err.code === 'EACCES' || err.code === 'EPERM' || err.code === 'ENOENT') {
+      sporocilo = 'Mape za nalaganje ni mogoče zapisati. Preverite mapo uploads.';
+    }
+    console.error(err);
+    res.status(400).json({ napaka: sporocilo });
+  });
 }
 
 //Po uspešni prijavi ustvari novo sejo (prepreči prevzem stare seje)
@@ -162,6 +258,105 @@ function prijaviUporabnika(req, res, id, username) {
       );
       if (!u) return res.status(401).json({ napaka: 'Uporabnik ne obstaja' });
       res.json(u);
+    });
+
+    //SEZNAM ZAPISKOV (samo prijavljeni)
+    app.get('/api/materials', zahtevajPrijavo, async (req, res) => {
+      try {
+        //fileName je ime na disku, zato ga odjemalcu ne pošljemo
+        const seznam = await database.collection('Materials')
+          .find({}, { projection: { fileName: 0 } })
+          .sort({ createdAt: -1 })
+          .limit(100)
+          .toArray();
+        res.json(seznam);
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //NALAGANJE ZAPISKA (samo prijavljeni): datoteka in osnovni podatki
+    app.post('/api/materials', zahtevajPrijavo, sprejmiDatoteko, async (req, res) => {
+      try {
+        if (!req.file) return res.status(400).json({ napaka: 'Izberite datoteko' });
+
+        //Obvezni podatki o zapisku; opis je prost in neobvezen
+        const naslov = obveznoBesedilo(req.body.title, 120, 'naslov');
+        const fakulteta = obveznoBesedilo(req.body.faculty, 80, 'fakulteto');
+        const predmet = obveznoBesedilo(req.body.subject, 80, 'predmet');
+        const tema = obveznoBesedilo(req.body.topic, 80, 'temo');
+        const opis = String(req.body.description || '').trim();
+        const napakaPolja = naslov.napaka || fakulteta.napaka || predmet.napaka || tema.napaka;
+        if (napakaPolja || opis.length > 500) {
+          pobrisiNalozano(req.file.filename);
+          return res.status(400).json({ napaka: napakaPolja || 'Opis je predolg' });
+        }
+
+        //Zavrni preimenovane datoteke, katerih vsebina ni PDF, PNG ali JPG
+        const oznaka = dovoljeniTipi[req.file.mimetype];
+        const pot = path.join(mapaNalaganja, path.basename(req.file.filename));
+        if (!oznaka || !vsebinaUstreza(pot, oznaka)) {
+          pobrisiNalozano(req.file.filename);
+          return res.status(400).json({ napaka: 'Vsebina datoteke ne ustreza tipu PDF, PNG ali JPG' });
+        }
+
+        const uporabnik = await database.collection('Users').findOne(
+          { _id: new ObjectId(req.session.userId) },
+          { projection: { username: 1 } }
+        );
+        if (!uporabnik) {
+          pobrisiNalozano(req.file.filename);
+          return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        }
+
+        //Zapis v kolekcijo Materials: kdo je naložil, kdaj in kje je datoteka
+        const r = await database.collection('Materials').insertOne({
+          title: naslov.vrednost,
+          faculty: fakulteta.vrednost,
+          subject: predmet.vrednost,
+          topic: tema.vrednost,
+          description: opis,
+          userId: req.session.userId,
+          uploader: uporabnik.username,
+          createdAt: new Date(),
+          fileName: path.basename(req.file.filename),
+          originalName: path.basename(String(req.file.originalname || 'zapisek')).slice(0, 180),
+          mimeType: req.file.mimetype,
+          size: req.file.size,
+          fileType: oznaka,
+        });
+        res.status(201).json({ ok: true, id: r.insertedId });
+      } catch (e) {
+        if (req.file) pobrisiNalozano(req.file.filename);
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //ODPIRANJE ALI PRENOS DATOTEKE (samo prijavljeni)
+    app.get('/api/materials/:id/datoteka', zahtevajPrijavo, async (req, res) => {
+      try {
+        if (!ObjectId.isValid(req.params.id)) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        const m = await database.collection('Materials').findOne({ _id: new ObjectId(req.params.id) });
+        if (!m || !m.fileName) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+
+        //Ime na disku ne sme kazati ven iz mape uploads
+        const pot = path.resolve(mapaNalaganja, path.basename(m.fileName));
+        if (path.dirname(pot) !== path.resolve(mapaNalaganja)) {
+          return res.status(400).json({ napaka: 'Neveljavna datoteka' });
+        }
+        if (!fs.existsSync(pot)) return res.status(404).json({ napaka: 'Datoteka na disku manjka' });
+
+        //?prenesi=1 shrani datoteko, sicer jo brskalnik odpre
+        const ime = encodeURIComponent(m.originalName || 'zapisek');
+        res.setHeader('Content-Type', m.mimeType || 'application/octet-stream');
+        res.setHeader('Content-Disposition', `${req.query.prenesi ? 'attachment' : 'inline'}; filename*=UTF-8''${ime}`);
+        res.sendFile(pot);
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
     });
 
     //SOCKET.IO: povežejo se lahko samo prijavljeni
