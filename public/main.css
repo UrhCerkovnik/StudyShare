@@ -125,6 +125,7 @@ input {
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+  text-decoration: none;
 }
 
 .gumb svg {
@@ -161,6 +162,9 @@ input {
 
 .uporabnik {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .avatar-gumb {
@@ -185,6 +189,7 @@ input {
   color: #fff;
   font-size: 15px;
   font-weight: 600;
+  text-decoration: none;
 }
 
 .puscica {
@@ -233,6 +238,7 @@ input {
   color: var(--besedilo);
   font-size: 14px;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -663,4 +669,359 @@ input {
   align-items: center;
   justify-content: flex-end;
   gap: 16px;
+}
+
+/* ---------- Profil ---------- */
+
+/* Paleta osnutka samo na strani profila */
+body.profil {
+  --ozadje: #FAF6F0;
+  --povrsina: #FFFDF9;
+  --besedilo: #241F1B;
+  --besedilo-bled: #6E655E;
+  --rob: #E6DFD5;
+  --zlata: #B58227;
+  --zlata-temna: #B58227;
+  --zlata-najtemnejsa: #8C641C;
+}
+
+/* Iskalnik v glavi, poravnan na sredino */
+.glava-iskanje {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.glava-iskanje .iskalno-polje {
+  width: min(520px, 100%);
+  min-width: 0;
+}
+
+.glava-iskanje .iskalno-polje input {
+  height: 42px;
+  min-width: 0;
+  background: #FAF6F0;
+}
+
+/* Vsebina profila je levo poravnana, ne na sredini zaslona */
+body.profil .vsebina {
+  align-items: stretch;
+  justify-content: flex-start;
+  width: min(1100px, 100%);
+  margin: 0 auto;
+  padding: 22px 28px 36px;
+  gap: 18px;
+}
+
+/* Drobtinice Uporabniški profil > Moj profil */
+.drobtine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: #B58227;
+}
+
+.drobtine a {
+  color: #B58227;
+  text-decoration: none;
+}
+
+.drobtine [aria-current="page"] {
+  font-weight: 600;
+}
+
+/* Kartica z avatarjem, opisom in statistiko */
+.profil-kartica {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 22px 26px;
+  background: #FFFDF9;
+  border: 1px solid #E6DFD5;
+  border-radius: 16px;
+  box-shadow: var(--senca);
+}
+
+.avatar-velik {
+  width: 76px;
+  height: 76px;
+  font-size: 28px;
+  flex-shrink: 0;
+}
+
+.profil-telo {
+  flex: 1;
+  min-width: 0;
+}
+
+.profil-telo h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.profil-vloga,
+.profil-bio {
+  margin: 4px 0 0;
+  color: #6E655E;
+  font-size: 14px;
+}
+
+.profil-bio {
+  max-width: 460px;
+}
+
+.profil-desno {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-left: auto;
+}
+
+/* Številke: naloženi zapiski, ocena, sledilci */
+.statistika {
+  display: flex;
+  gap: 18px;
+  padding-left: 22px;
+  border-left: 1px solid #E6DFD5;
+}
+
+.stat {
+  min-width: 76px;
+  text-align: center;
+}
+
+.stat strong {
+  display: block;
+  font-size: 28px;
+  line-height: 1.1;
+}
+
+.stat-vrstica {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stat-vrstica strong {
+  display: inline;
+}
+
+.stat > span {
+  display: block;
+  margin-top: 2px;
+  color: #6E655E;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+/* Zvezdica ob oceni */
+.zvezda {
+  margin-left: 3px;
+  color: #C98A28;
+  font-size: 18px;
+}
+
+/* Zavihki pod kartico */
+.zavihki {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  border-bottom: 1px solid #E6DFD5;
+}
+
+.zavihek {
+  margin-bottom: -1px;
+  padding: 10px 2px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: #6E655E;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.zavihek.aktiven {
+  color: #241F1B;
+  border-bottom-color: #B58227;
+}
+
+.st {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #F3EDE3;
+  color: #6E655E;
+  font-size: 12px;
+}
+
+.zavihek.aktiven .st {
+  background: #F6E6C8;
+  color: #B58227;
+}
+
+/* Mreža kartic lastnih zapiskov */
+.mreza {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.kartica-zapiska {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  background: #FFFDF9;
+  border: 1px solid #E6DFD5;
+  border-radius: 14px;
+}
+
+.kartica-vrh {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.ikona {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.ikona svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ikona-pdf { background: #F5E2DA; color: #B85635; }
+.ikona-png { background: #E3ECE2; color: #5B7A5C; }
+.ikona-jpg { background: #F2E3EC; color: #9E5B7C; }
+
+.znacka {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.znacka-pdf { color: #B85635; background: #F5E2DA; }
+.znacka-png { color: #5B7A5C; background: #E3ECE2; }
+.znacka-jpg { color: #9E5B7C; background: #F2E3EC; }
+
+.kartica-zapiska h3 {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.predmet-oznaka {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #F6EBD4;
+  color: #B58227;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tema {
+  margin: 0;
+  color: #6E655E;
+  font-size: 13px;
+}
+
+.kartica-akcije {
+  display: flex;
+  gap: 14px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.kartica-akcije a {
+  color: #B58227;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.kartica-akcije a:hover {
+  text-decoration: underline;
+}
+
+/* Prazno stanje zavihka */
+.prazen {
+  margin: 16px 0 0;
+  padding: 28px 16px;
+  border: 1px dashed #E6DFD5;
+  border-radius: 12px;
+  background: #FFFDF9;
+  color: #6E655E;
+  text-align: center;
+}
+
+/* Vnosi v oknu za urejanje profila */
+.uredi-polje input,
+.uredi-polje textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #E6DFD5;
+  border-radius: 10px;
+  background: #FFFDF9;
+  color: #241F1B;
+  font-weight: 500;
+  resize: vertical;
+}
+
+.uredi-polje input:focus,
+.uredi-polje textarea:focus {
+  border-color: #B58227;
+  outline: 2px solid #B58227;
+  outline-offset: 0;
+}
+
+@media (max-width: 800px) {
+  /* Iskalnik gre v svojo vrstico, da avatar ostane viden */
+  body.profil .glava {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  body.profil .glava-iskanje {
+    flex: 1 1 100%;
+    order: 3;
+  }
+}
+
+@media (max-width: 900px) {
+  .mreza {
+    grid-template-columns: 1fr;
+  }
+
+  .profil-kartica,
+  .profil-desno,
+  .statistika {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .profil-desno {
+    margin-left: 0;
+  }
+
+  .statistika {
+    padding-left: 0;
+    border-left: 0;
+  }
 }

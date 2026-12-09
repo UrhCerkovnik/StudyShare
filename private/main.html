@@ -24,12 +24,14 @@
       </button>
 
       <div class="uporabnik">
+        <!-- Začetnica je povezava na profil, puščica odpre meni -->
+        <a class="avatar" id="avatar" href="/profil" aria-label="Moj profil">?</a>
         <button type="button" class="avatar-gumb" id="avatarGumb" aria-haspopup="menu" aria-expanded="false" aria-controls="meni" aria-label="Uporabniški meni">
-          <span class="avatar" id="avatar">?</span>
           <svg class="puscica" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
         <div class="meni" id="meni" role="menu" hidden>
           <p class="meni-ime" id="ime"></p>
+          <a class="meni-gumb" role="menuitem" href="/profil">Moj profil</a>
           <button type="button" class="meni-gumb" role="menuitem" onclick="odjava()">Odjava</button>
         </div>
       </div>
@@ -624,6 +626,9 @@
 
       // Obrazec za nalaganje
       ponastaviNalaganje();
+
+      //Gumb na profilu vodi sem in odpre isto okno za nalaganje
+      if (location.hash === '#nalozi') dialog.showModal();
     }
 
     naloziFakultete().catch(err => {

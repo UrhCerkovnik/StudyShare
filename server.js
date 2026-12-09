@@ -315,6 +315,55 @@ function prijaviUporabnika(req, res, id, username) {
   });
 }
 
+//Id prijavljenega uporabnika iz seje, ali null če ni veljaven
+function idSeje(req) {
+  return ObjectId.isValid(req.session.userId)
+    ? new ObjectId(req.session.userId)
+    : null;
+}
+
+//Povprečna ocena iz polja uporabnika, če obstaja; sicer pomišljaj
+function prikaziOceno(u) {
+  const v = [u.avgRating, u.rating, u.povprecnaOcena, u.ocena]
+    .find(x => typeof x === 'number' && Number.isFinite(x));
+
+  return v === undefined ? '–' : v.toFixed(1);
+}
+
+//Število sledilcev iz polja uporabnika, če obstaja; sicer 0
+function prikaziSledilce(u) {
+  const v = u.followers ?? u.sledilci;
+
+  if (Array.isArray(v)) return v.length;
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+
+  return 0;
+}
+
+//Vloga v vrstici pod imenom; privzeto Študent, če polja ni
+function prikaziVlogo(u) {
+  const v = u.role || u.vloga;
+
+  return typeof v === 'string' && v.trim() ? v.trim() : 'Študent';
+}
+
+//Značka tipa datoteke: pdf, png ali jpg
+function oznakaDatoteke(tip) {
+  const t = String(tip || '').toLowerCase();
+
+  if (t === 'jpg' || t === 'jpeg') return 'jpg';
+  if (t === 'png') return 'png';
+
+  return 'pdf';
+}
+
+//Tema kartice: polje topic, sicer smer in letnik iz nalaganja
+function temaZapiska(m) {
+  if (typeof m.topic === 'string' && m.topic.trim()) return m.topic.trim();
+
+  return [m.program, m.year].filter(Boolean).join(' · ');
+}
+
 // ==========================================
 // ZAGON STREŽNIKA
 // ==========================================
@@ -370,6 +419,13 @@ function prijaviUporabnika(req, res, id, username) {
     app.get('/main', zahtevajStran, (req, res) => {
       res.sendFile(
         path.join(__dirname, 'private', 'main.html')
+      );
+    });
+
+    //Stran profila, samo za prijavljene
+    app.get('/profil', zahtevajStran, (req, res) => {
+      res.sendFile(
+        path.join(__dirname, 'private', 'profil.html')
       );
     });
 
@@ -496,6 +552,95 @@ function prijaviUporabnika(req, res, id, username) {
       }
 
       res.json(u);
+    });
+
+    //Profil: ime, fakulteta, opis, statistika in lastni zapiski
+    app.get('/api/profil', zahtevajPrijavo, async (req, res) => {
+      try {
+        const id = idSeje(req);
+
+        if (!id) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+
+        const u = await database.collection('Users').findOne(
+          { _id: id },
+          { projection: { passwordHash: 0 } }
+        );
+
+        if (!u) return res.status(401).json({ napaka: 'Uporabnik ne obstaja' });
+
+        const pogoj = { userId: id };
+        const [stevilo, zapiski] = await Promise.all([
+          database.collection('Materials').countDocuments(pogoj),
+          database.collection('Materials')
+            .find(pogoj, {
+              projection: {
+                originalName: 1,
+                subject: 1,
+                topic: 1,
+                program: 1,
+                year: 1,
+                fileType: 1
+              }
+            })
+            .sort({ uploadDate: -1 })
+            .limit(60)
+            .toArray()
+        ]);
+
+        //Ime za prikaz je ločeno od uporabniškega imena za prijavo
+        res.json({
+          ime: (typeof u.name === 'string' && u.name.trim()) ? u.name.trim() : u.username,
+          fakulteta: typeof u.faculty === 'string' ? u.faculty : '',
+          bio: typeof u.bio === 'string' ? u.bio : '',
+          vloga: prikaziVlogo(u),
+          ocena: prikaziOceno(u),
+          sledilci: prikaziSledilce(u),
+          stevilo,
+          zapiski: zapiski.map(m => ({
+            id: m._id.toString(),
+            naslov: m.originalName || 'Zapisek',
+            predmet: m.subject || '',
+            tema: temaZapiska(m),
+            tip: oznakaDatoteke(m.fileType)
+          }))
+        });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Shrani ime, fakulteto in opis profila v Users
+    app.post('/api/profil', zahtevajPrijavo, async (req, res) => {
+      try {
+        const id = idSeje(req);
+
+        if (!id) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+
+        const ime = String(req.body.name || '').trim();
+        const fakulteta = String(req.body.faculty || '').trim();
+        const bio = String(req.body.bio || '').trim();
+
+        if (!ime || ime.length > 80) {
+          return res.status(400).json({ napaka: 'Vnesite ime (največ 80 znakov)' });
+        }
+
+        if (fakulteta.length > 120 || bio.length > 400) {
+          return res.status(400).json({ napaka: 'Fakulteta ali opis je predolg' });
+        }
+
+        const r = await database.collection('Users').updateOne(
+          { _id: id },
+          { $set: { name: ime, faculty: fakulteta, bio } }
+        );
+
+        if (!r.matchedCount) return res.status(401).json({ napaka: 'Uporabnik ne obstaja' });
+
+        res.json({ ok: true });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
     });
 
     // ==========================================
@@ -634,6 +779,45 @@ function prijaviUporabnika(req, res, id, username) {
         }
       }
     );
+
+    //Odpre ali prenese datoteko, ki jo je shranilo nalaganje (?prenesi=1)
+    app.get('/api/gradivo/:id/datoteka', zahtevajPrijavo, async (req, res) => {
+      try {
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
+        const m = await database.collection('Materials').findOne({
+          _id: new ObjectId(req.params.id)
+        });
+
+        if (!m?.filePath) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+
+        //Pot mora ostati znotraj mape uploads
+        const koren = path.resolve(mapaUploads);
+        const pot = path.resolve(__dirname, m.filePath);
+        const rel = path.relative(koren, pot);
+
+        if (rel.startsWith('..') || path.isAbsolute(rel) || !fs.existsSync(pot)) {
+          return res.status(404).json({ napaka: 'Datoteka na disku manjka' });
+        }
+
+        const koncnica = '.' + String(m.fileType || '').toLowerCase();
+        const ime = encodeURIComponent(
+          (m.originalName || 'zapisek') + (koncnica.length > 1 ? koncnica : '')
+        );
+
+        res.setHeader('Content-Type', DOVOLJENI_TIPI[koncnica] || 'application/octet-stream');
+        res.setHeader(
+          'Content-Disposition',
+          `${req.query.prenesi ? 'attachment' : 'inline'}; filename*=UTF-8''${ime}`
+        );
+        res.sendFile(pot);
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
 
     // ==========================================
     // SOCKET.IO
