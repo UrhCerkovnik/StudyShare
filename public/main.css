@@ -1,12 +1,13 @@
 :root {
-  --ozadje: #fbf7ee;
-  --povrsina: #ffffff;
-  --besedilo: #1f1b16;
-  --besedilo-bled: #6b6459;
-  --rob: #e8e1d2;
-  --zlata: #b8862b;
-  --zlata-temna: #9c7220;
-  --zlata-najtemnejsa: #7d5a16;
+  /* Barve po paleti StudyShare */
+  --ozadje: #FAF6F0;
+  --povrsina: #FFFDF9;
+  --besedilo: #241F1B;
+  --besedilo-bled: #6E655E;
+  --rob: #E6DFD5;
+  --zlata: #B58227;
+  --zlata-temna: #B58227;
+  --zlata-najtemnejsa: #8C641C;
   --senca: 0 1px 2px rgba(60, 45, 15, 0.06), 0 6px 20px rgba(60, 45, 15, 0.08);
   --polmer: 12px;
 }
@@ -247,7 +248,8 @@ input {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* Seznam zapiskov raste od zgoraj navzdol */
+  justify-content: flex-start;
   gap: 32px;
   padding: 48px 24px;
 }
@@ -472,4 +474,268 @@ input {
     flex-direction: column;
     align-items: flex-start;
   }
+
+  /* Na ozkih zaslonih se polja obrazca in kartica zložijo */
+  .vrstica-polj {
+    grid-template-columns: 1fr;
+  }
+
+  .kartica {
+    grid-template-columns: auto 1fr;
+    align-items: start;
+  }
+
+  .kartica-akcije {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+
+/* ---------- Seznam zapiskov ---------- */
+
+.seznam {
+  width: 100%;
+  max-width: 1000px;
+}
+
+.seznam h2 {
+  margin: 0 0 14px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #241F1B;
+}
+
+.kartice {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.prazen {
+  margin: 0;
+  padding: 20px;
+  border: 1px dashed #E6DFD5;
+  border-radius: 12px;
+  background: #F6EFE2;
+  color: #6E655E;
+  text-align: center;
+}
+
+.kartica {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  column-gap: 14px;
+  row-gap: 2px;
+  align-items: center;
+  padding: 16px;
+  background: #FFFDF9;
+  border: 1px solid #E6DFD5;
+  border-radius: 12px;
+}
+
+.kartica-besedilo {
+  min-width: 0;
+}
+
+.kartica h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #241F1B;
+  overflow-wrap: anywhere;
+}
+
+.kartica-meta,
+.kartica-opis,
+.kartica-avtor {
+  margin: 0;
+  color: #6E655E;
+  font-size: 13px;
+}
+
+.kartica-opis {
+  margin-top: 4px;
+  color: #241F1B;
+}
+
+/* Značka tipa datoteke: PDF, PNG, JPG */
+.znacka {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.znacka-pdf {
+  color: #B85635;
+  background: #F5E2DA;
+}
+
+.znacka-png {
+  color: #5B7A5C;
+  background: #E3ECE2;
+}
+
+.znacka-jpg {
+  color: #9E5B7C;
+  background: #F2E3EC;
+}
+
+.kartica-akcije {
+  display: flex;
+  gap: 12px;
+}
+
+.kartica-akcije a {
+  color: #B58227;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.kartica-akcije a:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Okno za nalaganje ---------- */
+
+.okno {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 1px solid #E6DFD5;
+  border-radius: 16px;
+  background: #FFFDF9;
+  color: #241F1B;
+  box-shadow: var(--senca);
+}
+
+.okno::backdrop {
+  background: rgba(36, 31, 27, 0.45);
+}
+
+.okno-obrazec {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  overflow: auto;
+}
+
+.okno-glava {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.okno-glava h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.okno-zapri {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #6E655E;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.okno-zapri:hover {
+  background: #F6EFE2;
+}
+
+.polje {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #6E655E;
+}
+
+.vrstica-polj {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.polje input,
+.polje textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #E6DFD5;
+  border-radius: 10px;
+  background: #FFFDF9;
+  color: #241F1B;
+  font-weight: 500;
+  resize: vertical;
+}
+
+.polje input:focus,
+.polje textarea:focus {
+  border-color: #B58227;
+  outline: 2px solid #B58227;
+  outline-offset: 0;
+}
+
+/* Črtkano območje, kamor uporabnik spusti datoteko */
+.spust {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 16px;
+  border: 1.5px dashed #B58227;
+  border-radius: 12px;
+  background: #F6EFE2;
+  color: #6E655E;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+}
+
+.spust small {
+  font-size: 12px;
+}
+
+.spust input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.spust:focus-within,
+.spust.nad {
+  outline: 2px solid #B58227;
+  outline-offset: 2px;
+}
+
+.obrazec-napaka {
+  margin: 0;
+  min-height: 1.2em;
+  color: #B85635;
+  font-size: 14px;
+}
+
+.okno-obrazec .gumb-glavni {
+  justify-content: center;
+}
+
+.okno-obrazec .gumb-glavni:disabled {
+  opacity: 0.7;
+  cursor: progress;
 }

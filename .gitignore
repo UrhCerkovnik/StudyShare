@@ -15,3 +15,6 @@ Thumbs.db
 *.log
 *.tmp
 *.swp
+
+# Naložene datoteke zapiskov (ustvari jih strežnik, ne sodijo v git)
+uploads/
