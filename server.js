@@ -22,7 +22,10 @@ const podatkiSol = {
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
-const port = 3000;
+// Render nastavi PORT; lokalno ostane 3000. Vezava na vsa vmesnika.
+const port = process.env.PORT || 3000;
+app.disable('x-powered-by');
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 
 let database;
 let client;
@@ -32,9 +35,11 @@ let client;
 // ==========================================
 
 async function zagonBaze() {
-  client = new MongoClient(
-    process.env.MONGO_URI || 'mongodb://127.0.0.1:27017'
-  );
+  // Lokalni Mongo samo zunaj produkcije; na Renderju velja MONGO_URI.
+  const mongoUri = process.env.MONGO_URI
+    || (process.env.NODE_ENV !== 'production' ? 'mongodb://127.0.0.1:27017' : '');
+
+  client = new MongoClient(mongoUri);
 
   await client.connect();
 
@@ -139,6 +144,8 @@ function varnoImeMape(ime) {
 }
 
 const upload = multer({
+  // Imena datotek v UTF-8, da šumniki ne postanejo latin1.
+  defParamCharset: 'utf8',
   storage: multer.diskStorage({
 
     destination: (req, file, cb) => {
@@ -501,6 +508,12 @@ async function shranjeniNiz(req) {
 // ZAGON STREŽNIKA
 // ==========================================
 
+// Produkcija brez skrivnosti seje se ne zažene.
+if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
+  console.error('Manjka SESSION_SECRET');
+  process.exit(1);
+}
+
 (async () => {
   try {
     await zagonBaze();
@@ -520,6 +533,7 @@ async function shranjeniNiz(req) {
       cookie: {
         httpOnly: true,
         sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
         maxAge: 1000 * 60 * 60 * 24 * 7
       }
     });
@@ -1555,7 +1569,14 @@ async function shranjeniNiz(req) {
     // ZAGON
     // ==========================================
 
-    server.listen(port, () => {
+    // Končna obravnava: odjemalec dobi JSON, brez sledi sklada.
+    app.use((err, req, res, next) => {
+      if (res.headersSent) return next(err);
+      console.error(err);
+      res.status(err.status || 500).json({ napaka: 'Napaka strežnika' });
+    });
+
+    server.listen(port, '0.0.0.0', () => {
       console.log(
         `Server is listening on HTTP port ${port}`
       );

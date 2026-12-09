@@ -1,3 +1,6 @@
+# Nameščene odvisnosti
+node_modules/
+
 # Environment files and local secrets
 .env
 .env.*
