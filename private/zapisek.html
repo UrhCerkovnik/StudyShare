@@ -73,14 +73,17 @@
           </div>
         </section>
 
-        <!-- Komentarji so samo prikaz; oddaja ni implementirana -->
+        <!-- Komentarji: drevo odgovorov, všečki in obrazec -->
         <section class="komentarji" aria-labelledby="komentarjiNaslov">
           <h2 id="komentarjiNaslov">Komentarji</h2>
-          <p class="komentar-prazno">Komentarjev še ni.</p>
-          <div class="komentar-vrstica">
-            <span class="komentar-vnos">Dodaj komentar</span>
-            <button type="button" class="gumb gumb-glavni gumb-miruje" disabled title="Komentarji še niso na voljo">Dodaj komentar</button>
-          </div>
+          <div id="drevo"></div>
+          <p class="komentar-prazno" id="prazno">Komentarjev še ni.</p>
+          <form class="komentar-vrstica" id="obrazec">
+            <span class="avatar komentar-avatar" id="mojAvatar" aria-hidden="true">?</span>
+            <input class="komentar-vnos" name="besedilo" maxlength="2000" placeholder="Dodaj komentar" aria-label="Dodaj komentar" required>
+            <button type="submit" class="gumb gumb-glavni">Dodaj komentar</button>
+          </form>
+          <p class="komentar-napaka" id="komentarNapaka" hidden></p>
         </section>
       </div>
 
@@ -234,10 +237,184 @@
       const ime = (typeof u.name === 'string' && u.name.trim()) ? u.name.trim() : u.username;
       el('ime').textContent = ime;
       el('avatar').textContent = ime.charAt(0).toUpperCase();
+      el('mojAvatar').textContent = zacetnice(ime);
     });
+
+    //Pokaže ali skrije napako pod obrazcem
+    function napakaKomentarja(besedilo) {
+      const n = el('komentarNapaka');
+      n.hidden = !besedilo;
+      n.textContent = besedilo || '';
+    }
+
+    //Iz ploskega seznama naredi drevo; vrstni red ostane od najstarejšega
+    function zgradiDrevo(seznam) {
+      const poId = new Map(seznam.map(k => [k.id, { ...k, otroci: [] }]));
+      const koren = [];
+
+      for (const k of poId.values()) {
+        const stars = k.nadrejeno && poId.get(k.nadrejeno);
+        (stars ? stars.otroci : koren).push(k);
+      }
+
+      return koren;
+    }
+
+    //Gumb všeč ali ni všeč; izbran je glas trenutnega uporabnika
+    function gumbGlasu(k, vrsta, oznaka) {
+      const b = document.createElement('button');
+      const st = document.createElement('span');
+
+      b.type = 'button';
+      b.className = 'glas' + (k.moj === vrsta ? ' izbran' : '');
+      b.setAttribute('aria-pressed', String(k.moj === vrsta));
+      b.append(oznaka + ' ', st);
+      st.textContent = String(vrsta === 'vsec' ? k.vsec : k.nevsec);
+      b.addEventListener('click', () => glasuj(k.id, vrsta));
+
+      return b;
+    }
+
+    //Ena vrstica in ugnezdeni odgovori; besedilo je vedno golo, brez HTML
+    function narisiKomentar(k) {
+      const nit = document.createElement('div');
+      const clanek = document.createElement('article');
+      const av = document.createElement('span');
+      const telo = document.createElement('div');
+      const glava = document.createElement('p');
+      const ime = document.createElement('strong');
+      const cas = document.createElement('time');
+      const bes = document.createElement('p');
+      const dejanja = document.createElement('div');
+      const odgovori = document.createElement('button');
+      const obrazec = document.createElement('form');
+      const vnos = document.createElement('input');
+      const poslji = document.createElement('button');
+
+      nit.className = 'nit';
+      clanek.className = 'komentar';
+      av.className = 'avatar komentar-avatar';
+      av.textContent = zacetnice(k.avtor);
+      telo.className = 'komentar-telo';
+      glava.className = 'komentar-glava';
+      ime.textContent = k.avtor || 'Neznan';
+      cas.dateTime = k.datum || '';
+      cas.textContent = datumSi(k.datum);
+      glava.append(ime, cas);
+      bes.className = 'komentar-besedilo';
+      bes.textContent = k.besedilo;
+      dejanja.className = 'komentar-dejanja';
+      odgovori.type = 'button';
+      odgovori.className = 'gumb-besedilo';
+      odgovori.textContent = 'Odgovori';
+      obrazec.className = 'komentar-vrstica';
+      obrazec.hidden = true;
+      vnos.className = 'komentar-vnos';
+      vnos.name = 'besedilo';
+      vnos.maxLength = 2000;
+      vnos.placeholder = 'Odgovori';
+      vnos.setAttribute('aria-label', 'Odgovori');
+      vnos.required = true;
+      poslji.type = 'submit';
+      poslji.className = 'gumb gumb-glavni';
+      poslji.textContent = 'Odgovori';
+      obrazec.append(vnos, poslji);
+      //Odgovori odpre vrstico pod tem komentarjem
+      odgovori.addEventListener('click', () => {
+        obrazec.hidden = !obrazec.hidden;
+        if (!obrazec.hidden) vnos.focus();
+      });
+      obrazec.addEventListener('submit', (e) => posljiKomentar(e, k.id));
+      dejanja.append(gumbGlasu(k, 'vsec', 'Všeč'), gumbGlasu(k, 'nevsec', 'Ni všeč'), odgovori);
+      telo.append(glava, bes, dejanja, obrazec);
+      clanek.append(av, telo);
+      nit.append(clanek);
+
+      //Navpična črta levo od otrok; klik jo zapre ali odpre
+      if (k.otroci.length) {
+        const pod = document.createElement('div');
+        const crta = document.createElement('div');
+        const otroci = document.createElement('div');
+        //Črta je gumb, da klik (in Enter) skrije ali pokaže nit
+        const preklopi = () => {
+          const zaprta = nit.classList.toggle('zaprta');
+          crta.setAttribute('aria-expanded', String(!zaprta));
+        };
+
+        pod.className = 'pod';
+        crta.className = 'nit-crta';
+        crta.tabIndex = 0;
+        crta.setAttribute('role', 'button');
+        crta.setAttribute('aria-expanded', 'true');
+        crta.setAttribute('aria-label', 'Skrij ali pokaži odgovore');
+        crta.addEventListener('click', preklopi);
+        crta.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); preklopi(); }
+        });
+        otroci.className = 'otroci';
+        k.otroci.forEach(o => otroci.append(narisiKomentar(o)));
+        pod.append(crta, otroci);
+        nit.append(pod);
+      }
+
+      return nit;
+    }
+
+    //Nariše drevo ali prazno sporočilo
+    function narisiDrevo(seznam) {
+      const koren = zgradiDrevo(seznam);
+
+      el('prazno').hidden = koren.length > 0;
+      el('drevo').replaceChildren(...koren.map(narisiKomentar));
+    }
+
+    //En prenos vseh komentarjev zapiska
+    async function naloziKomentarje() {
+      const r = await fetch('/api/zapiski/' + encodeURIComponent(id) + '/komentarji');
+
+      if (r.status === 401) { location.href = '/'; return; }
+      if (!r.ok) return;
+      narisiDrevo(await r.json());
+    }
+
+    //Odda komentar ali odgovor; presledki niso dovoljeni
+    async function posljiKomentar(e, nadrejeno) {
+      e.preventDefault();
+      const besedilo = e.target.besedilo.value.trim();
+
+      if (!besedilo) { napakaKomentarja('Komentar ne sme biti prazen'); return; }
+
+      napakaKomentarja('');
+      const r = await fetch('/api/zapiski/' + encodeURIComponent(id) + '/komentarji', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ besedilo, nadrejeno })
+      });
+      const pod = await r.json().catch(() => ({}));
+
+      if (!r.ok) { napakaKomentarja(pod.napaka || 'Komentarja ni mogoče shraniti'); return; }
+
+      e.target.reset();
+      if (e.target !== el('obrazec')) e.target.hidden = true;
+      naloziKomentarje();
+    }
+
+    //Všeč ali ni všeč; strežnik preklopi ali zamenja glas
+    async function glasuj(komentarId, glas) {
+      const r = await fetch('/api/komentarji/' + encodeURIComponent(komentarId) + '/glas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ glas })
+      });
+
+      if (r.status === 401) { location.href = '/'; return; }
+      if (r.ok) naloziKomentarje();
+    }
 
     //Id je zadnji del naslova /zapiski/:id
     const id = location.pathname.split('/').filter(Boolean).pop();
+    el('obrazec').addEventListener('submit', (e) => posljiKomentar(e, null));
+    naloziKomentarje();
     fetch('/api/zapiski/' + encodeURIComponent(id))
       .then(r => {
         if (r.status === 401) { location.href = '/'; return null; }

@@ -36,7 +36,8 @@ async function zagonBaze() {
 
   console.log('MongoDB povezan');
 
-  const imena = ['Users', 'Materials'];
+  //Comments hrani komentarje zapiskov, ločeno od Materials
+  const imena = ['Users', 'Materials', 'Comments'];
 
   const obstojece = (
     await database.listCollections().toArray()
@@ -74,6 +75,9 @@ async function zagonBaze() {
     title: 'text',
     description: 'text'
   });
+
+  //Iskanje komentarjev enega zapiska
+  await database.collection('Comments').createIndex({ materialId: 1 });
 
   console.log('Kolekcije in indeksi pripravljeni');
 
@@ -426,6 +430,26 @@ async function imenaAvtorjev(seznam) {
   ).toArray();
 
   return new Map(uporabniki.map(u => [u._id.toString(), imeAvtorja(u)]));
+}
+
+//Največja dolžina besedila komentarja
+const DOLZINA_KOMENTARJA = 2000;
+
+//Ploski komentar za odjemalca; drevo zgradi brskalnik, števci brez tujih id-jev
+function zapisKomentarja(k, imena, jaz) {
+  const vsec = (k.likes || []).map(x => x.toString());
+  const nevsec = (k.dislikes || []).map(x => x.toString());
+
+  return {
+    id: k._id.toString(),
+    nadrejeno: k.parentId ? k.parentId.toString() : null,
+    avtor: imena.get(String(k.authorId)) || '',
+    besedilo: k.text || '',
+    datum: k.createdAt || null,
+    vsec: vsec.length,
+    nevsec: nevsec.length,
+    moj: vsec.includes(jaz) ? 'vsec' : nevsec.includes(jaz) ? 'nevsec' : null
+  };
 }
 
 //Podatki kartice brez poti do datoteke
@@ -961,6 +985,129 @@ function urediNize(seznam) {
         const imena = await imenaAvtorjev([m]);
 
         res.json(karticaZapiska(m, imena.get(String(m.userId))));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Seznam komentarjev zapiska, od najstarejšega; drevo sestavi odjemalec
+    app.get('/api/zapiski/:id/komentarji', zahtevajPrijavo, async (req, res) => {
+      try {
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
+        const seznam = await database.collection('Comments')
+          .find({ materialId: new ObjectId(req.params.id) })
+          .sort({ createdAt: 1 })
+          .toArray();
+        const imena = await imenaAvtorjev(seznam.map(k => ({ userId: k.authorId })));
+
+        res.json(seznam.map(k => zapisKomentarja(k, imena, req.session.userId)));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Nov komentar ali odgovor; starš mora pripadati istemu zapisku
+    app.post('/api/zapiski/:id/komentarji', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+        const besedilo = String(req.body.besedilo || '').trim();
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+        if (!besedilo) return res.status(400).json({ napaka: 'Komentar ne sme biti prazen' });
+        if (besedilo.length > DOLZINA_KOMENTARJA) {
+          return res.status(400).json({ napaka: 'Komentar je predolg (največ 2000 znakov)' });
+        }
+
+        const materialId = new ObjectId(req.params.id);
+        const obstaja = await database.collection('Materials').findOne(
+          { _id: materialId },
+          { projection: { _id: 1 } }
+        );
+
+        if (!obstaja) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+
+        let parentId = null;
+
+        //Odgovor je dovoljen le na komentar tega zapiska, poljubno globoko
+        if (req.body.nadrejeno) {
+          if (!ObjectId.isValid(req.body.nadrejeno)) {
+            return res.status(400).json({ napaka: 'Odgovor nima veljavnega komentarja' });
+          }
+
+          parentId = new ObjectId(req.body.nadrejeno);
+          const stars = await database.collection('Comments').findOne({ _id: parentId, materialId });
+
+          if (!stars) return res.status(400).json({ napaka: 'Odgovor ne sodi k temu zapisku' });
+        }
+
+        const doc = {
+          materialId,
+          parentId,
+          authorId: uid,
+          text: besedilo,
+          createdAt: new Date(),
+          likes: [],
+          dislikes: []
+        };
+        const r = await database.collection('Comments').insertOne(doc);
+        const imena = await imenaAvtorjev([{ userId: uid }]);
+
+        res.status(201).json(zapisKomentarja(
+          { ...doc, _id: r.insertedId },
+          imena,
+          uid.toString()
+        ));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Všeček ali ne-všeček: isti gumb glas odstrani, nasprotni ga zamenja
+    app.post('/api/komentarji/:id/glas', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+        const glas = req.body.glas;
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+        }
+        if (glas !== 'vsec' && glas !== 'nevsec') {
+          return res.status(400).json({ napaka: 'Neveljaven glas' });
+        }
+
+        const col = database.collection('Comments');
+        const k = await col.findOne({ _id: new ObjectId(req.params.id) });
+
+        if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+
+        const jaz = uid.toString();
+        //Najprej odstranimo morebitni prejšnji glas, nato dodamo le ob preklopu
+        const brez = (polje) => (polje || []).filter(x => x.toString() !== jaz);
+        const ze = (polje) => (polje || []).some(x => x.toString() === jaz);
+        const likes = brez(k.likes);
+        const dislikes = brez(k.dislikes);
+
+        if (glas === 'vsec' && !ze(k.likes)) likes.push(uid);
+        if (glas === 'nevsec' && !ze(k.dislikes)) dislikes.push(uid);
+
+        const nov = await col.findOneAndUpdate(
+          { _id: k._id },
+          { $set: { likes, dislikes } },
+          { returnDocument: 'after' }
+        );
+        const imena = await imenaAvtorjev([{ userId: nov.authorId }]);
+
+        res.json(zapisKomentarja(nov, imena, jaz));
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });

@@ -1203,16 +1203,73 @@ body.brskanje .filtri { max-width: none; }
 
 .komentar-prazno { margin: 12px 0 0; color: #6E655E; }
 
-.komentar-vrstica { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.komentar-vrstica { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+
+/* display:flex sicer prekrije atribut hidden, zato je obrazec odgovora skrit */
+.komentar-vrstica[hidden] { display: none; }
 
 .komentar-vnos {
-  flex: 1;
+  flex: 1 1 12rem;
+  min-width: 9rem;
   padding: 10px 12px;
   border: 1px solid #E6DFD5;
   border-radius: 10px;
   background: #fff;
   color: #6E655E;
 }
+
+/* Vnosno polje: temno besedilo, placeholder ostane bled */
+input.komentar-vnos { color: #241F1B; font: inherit; }
+input.komentar-vnos::placeholder { color: #6E655E; }
+
+.komentar-napaka { margin: 8px 0 0; color: #8C3A2F; font-size: 13px; }
+
+/* Drevo: otroci pod staršem, levo navpična črta niti */
+#drevo { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+#drevo:empty { display: none; margin: 0; }
+
+.komentar { display: flex; gap: 10px; min-width: 0; }
+.komentar-avatar { width: 32px; height: 32px; font-size: 12px; flex: none; }
+.komentar-telo { flex: 1; min-width: 0; }
+.komentar-glava { margin: 0; font-size: 14px; }
+.komentar-glava time { margin-left: 8px; color: #6E655E; font-size: 13px; font-weight: 400; }
+.komentar-besedilo { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.komentar-dejanja { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+
+.glas {
+  flex: none;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #6E655E;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Označeni glas trenutnega uporabnika */
+.glas.izbran { color: #8C641C; background: #F6E6C8; }
+.glas:hover { color: #B58227; }
+
+.pod { display: flex; gap: 8px; margin-top: 8px; }
+.otroci { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+
+/* Črta je gumb: klik skrije ali pokaže odgovore */
+.nit-crta {
+  flex: none;
+  align-self: stretch;
+  width: 14px;
+  border-radius: 4px;
+  background: linear-gradient(#CDBFAE, #CDBFAE) center / 2px 100% no-repeat;
+  cursor: pointer;
+}
+
+.nit-crta:hover,
+.nit-crta:focus-visible { background: linear-gradient(#B58227, #B58227) center / 2px 100% no-repeat; }
+.nit.zaprta .otroci { display: none; }
+.nit.zaprta .nit-crta { min-height: 28px; }
 
 /* Obroba za Shrani in Sledi, ki še nimata dejanja */
 .gumb-obroba {
