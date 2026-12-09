@@ -136,6 +136,15 @@
     const el = (id) => document.getElementById(id);
     let profil = null;
 
+    //Beseda ob številu ocen
+    function ocenBeseda(n) {
+      const e = n % 100, d = n % 10;
+      if ((e < 10 || e > 20) && d === 1) return 'ocena';
+      if ((e < 10 || e > 20) && d === 2) return 'oceni';
+      if ((e < 10 || e > 20) && (d === 3 || d === 4)) return 'ocene';
+      return 'ocen';
+    }
+
     //Prvi črki imena, kadar uporabnik nima slike
     function zacetnice(ime) {
       const deli = String(ime || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
@@ -175,6 +184,24 @@
         tema.textContent = m.tema;
         clanek.append(tema);
       }
+
+      //Povprečje in število ocen, enako kot na karticah brskanja
+      const ocena = document.createElement('span');
+      ocena.className = 'ocena-mini';
+      const zvezda = document.createElement('span');
+      zvezda.className = 'zvezda';
+      zvezda.textContent = '★';
+      ocena.append(zvezda);
+      if (m.ocena) {
+        ocena.append(document.createTextNode(' ' + m.ocena + ' '));
+        const st = document.createElement('span');
+        st.className = 'ocena-st';
+        st.textContent = '(' + m.ocen + ' ' + ocenBeseda(m.ocen) + ')';
+        ocena.append(st);
+      } else {
+        ocena.append(document.createTextNode(' –'));
+      }
+      clanek.append(ocena);
 
       return clanek;
     }

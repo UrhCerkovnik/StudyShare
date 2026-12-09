@@ -106,6 +106,15 @@
     const IKONA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
     const ZAZNAMEK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>';
 
+    //Beseda ob številu ocen
+    function ocenBeseda(n) {
+      const e = n % 100, d = n % 10;
+      if ((e < 10 || e > 20) && d === 1) return 'ocena';
+      if ((e < 10 || e > 20) && d === 2) return 'oceni';
+      if ((e < 10 || e > 20) && (d === 3 || d === 4)) return 'ocene';
+      return 'ocen';
+    }
+
     //Slovenska oblika števila zadetkov
     function rezultatov(n) {
       const e = n % 100, d = n % 10;
@@ -199,7 +208,7 @@
         ocena.append(document.createTextNode(' ' + m.ocena + ' '));
         const st = document.createElement('span');
         st.className = 'ocena-st';
-        st.textContent = '(' + m.ocen + ')';
+        st.textContent = '(' + m.ocen + ' ' + ocenBeseda(m.ocen) + ')';
         ocena.append(st);
       } else {
         ocena.append(document.createTextNode(' –'));
@@ -207,6 +216,11 @@
       const avtor = document.createElement('span');
       avtor.className = 'avtor-ime';
       avtor.textContent = m.avtor || '';
+      //Število uporabnikov, ki imajo zapisek shranjen
+      const stShrani = document.createElement('span');
+      stShrani.className = 'shrani-st';
+      stShrani.textContent = String(m.shranitev || 0);
+      stShrani.title = 'Shranilo: ' + (m.shranitev || 0);
       const zaznamek = document.createElement('span');
       zaznamek.className = 'shrani-ikona' + (m.shranjeno ? ' shranjeno' : '');
       zaznamek.title = m.shranjeno ? 'Shranjeno' : 'Shrani';
@@ -223,13 +237,19 @@
           const pod = await r.json().catch(() => ({}));
           if (!r.ok) return;
           const na = !!pod.shranjeno;
+          if (na !== !!m.shranjeno) {
+            m.shranitev = Math.max(0, (m.shranitev || 0) + (na ? 1 : -1));
+            m.shranjeno = na;
+          }
           zaznamek.classList.toggle('shranjeno', na);
           zaznamek.title = na ? 'Shranjeno' : 'Shrani';
+          stShrani.textContent = String(m.shranitev || 0);
+          stShrani.title = 'Shranilo: ' + (m.shranitev || 0);
         } finally {
           delete zaznamek.dataset.caka;
         }
       });
-      spodaj.append(ocena, avtor, zaznamek);
+      spodaj.append(ocena, avtor, stShrani, zaznamek);
       clanek.append(spodaj);
       return clanek;
     }

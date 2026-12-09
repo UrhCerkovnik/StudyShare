@@ -92,12 +92,21 @@
         <span class="predmet-oznaka" id="predmet" hidden></span>
         <div class="oznake" id="oznake"></div>
         <div class="ocena-vrstica">
-          <p class="ocena-velika"><span class="zvezda" aria-hidden="true">★</span> <span id="ocena">–</span></p>
-          <!-- Preklop shranjenosti trenutnega zapiska -->
-          <button type="button" class="gumb gumb-obroba" id="shraniGumb" disabled aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
-            <span id="shraniBesedilo">Shrani</span>
+          <!-- Klik odpre seznam mnenj -->
+          <button type="button" class="ocena-velika ocena-gumb" id="ocenaGumb">
+            <span class="zvezda" aria-hidden="true">★</span> <span id="ocena">–</span>
           </button>
+          <div class="ocena-dejanja">
+            <!-- Ovitek nosi namig, ker onemogočen gumb ne pokaže title -->
+            <span class="oceni-ovoj" id="oceniOvoj">
+              <button type="button" class="gumb gumb-obroba" id="oceniGumb" disabled>Oceni</button>
+            </span>
+            <!-- Preklop shranjenosti trenutnega zapiska -->
+            <button type="button" class="gumb gumb-obroba" id="shraniGumb" disabled aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
+              <span id="shraniBesedilo">Shrani</span>
+            </button>
+          </div>
         </div>
         <div class="avtor-blok">
           <span class="avatar" id="avtorCrke">?</span>
@@ -113,10 +122,41 @@
           <div><dt>Kategorija</dt><dd id="kategorija"></dd></div>
           <div><dt>Tip</dt><dd id="tip"></dd></div>
           <div><dt>Datum</dt><dd id="datumMeta"></dd></div>
+          <div><dt>Shranilo</dt><dd id="shranilo">0</dd></div>
         </dl>
       </aside>
     </div>
   </main>
+
+  <!-- Okno za oceno in za seznam mnenj; zapre se z X, Esc ali klikom zunaj -->
+  <dialog class="nalaganje" id="ocenaOkno" aria-labelledby="ocenaNaslov">
+    <div class="nalaganje-obrazec">
+      <div class="nalaganje-glava">
+        <h2 id="ocenaNaslov">Oceni zapisek</h2>
+        <button type="button" class="zapri-gumb" id="zapriOceno" aria-label="Zapri">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <form id="ocenaObrazec">
+        <div class="zvezdice" id="zvezdice" role="radiogroup" aria-label="Zvezdice">
+          <button type="button" data-z="1" aria-label="1 zvezdica">★</button>
+          <button type="button" data-z="2" aria-label="2 zvezdici">★</button>
+          <button type="button" data-z="3" aria-label="3 zvezdice">★</button>
+          <button type="button" data-z="4" aria-label="4 zvezdice">★</button>
+          <button type="button" data-z="5" aria-label="5 zvezdic">★</button>
+        </div>
+        <label class="polje uredi-polje">
+          <span class="polje-oznaka">Mnenje</span>
+          <textarea id="ocenaBesedilo" maxlength="1000" rows="3" placeholder="Kratko mnenje" aria-label="Mnenje"></textarea>
+        </label>
+        <p class="sporocilo sporocilo-napaka" id="ocenaNapaka" role="status"></p>
+        <div class="nalaganje-dejanja">
+          <button type="submit" class="gumb gumb-glavni" id="ocenaPoslji" disabled>Oddaj oceno</button>
+        </div>
+      </form>
+      <div id="ocenaSeznam" hidden></div>
+    </div>
+  </dialog>
 
   <footer class="noga">
     <span class="noga-ime">StudyShare</span>
@@ -128,6 +168,8 @@
 
   <script>
     const el = (id) => document.getElementById(id);
+    // userId -> zvezdice avtorja na tem zapisku
+    let oceneAvtorjev = {};
 
     //Prvi črki imena za avatar
     function zacetnice(ime) {
@@ -140,6 +182,13 @@
       const d = new Date(v);
       if (!v || Number.isNaN(d.getTime())) return '–';
       return d.toLocaleDateString('sl-SI', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    //Besedilo ocene: povprečje, število in slovenska množina
+    function napisOcene(pod) {
+      return pod.ocena
+        ? pod.ocena + ' (' + pod.ocen + ' ' + ocenBeseda(pod.ocen) + ')'
+        : '–';
     }
 
     //Beseda ob številu ocen
@@ -187,9 +236,13 @@
       el('datumMeta').textContent = datum;
       el('avtor').textContent = pod.avtor || '';
       el('avtorCrke').textContent = zacetnice(pod.avtor);
-      el('ocena').textContent = pod.ocena
-        ? pod.ocena + ' (' + pod.ocen + ' ' + ocenBeseda(pod.ocen) + ')'
-        : '–';
+      el('ocena').textContent = napisOcene(pod);
+      el('shranilo').textContent = String(pod.shranitev || 0);
+      //Lastnik vidi gumb, a ga ne more uporabiti
+      const oceni = el('oceniGumb');
+      oceni.textContent = pod.moja ? 'Uredi oceno' : 'Oceni';
+      oceni.disabled = !!pod.svoj;
+      el('oceniOvoj').title = pod.svoj ? 'Svojega zapiska ne morete oceniti' : '';
       nastaviShrani(!!pod.shranjeno);
       el('shraniGumb').disabled = false;
 
@@ -302,7 +355,19 @@
       ime.textContent = k.avtor || 'Neznan';
       cas.dateTime = k.datum || '';
       cas.textContent = datumSi(k.datum);
-      glava.append(ime, cas);
+      glava.append(ime);
+      //Zvezdice avtorjeve ocene tega zapiska; brez ocene ni nič
+      const n = oceneAvtorjev[k.avtorId] | 0;
+      if (n >= 1 && n <= 5) {
+        const zvezd = document.createElement('span');
+        const prazne = document.createElement('span');
+        zvezd.className = 'zvezda';
+        zvezd.textContent = '★'.repeat(n);
+        prazne.className = 'zvezda-prazna';
+        prazne.textContent = '★'.repeat(5 - n);
+        glava.append(zvezd, prazne);
+      }
+      glava.append(cas);
       bes.className = 'komentar-besedilo';
       bes.textContent = k.besedilo;
       dejanja.className = 'komentar-dejanja';
@@ -376,7 +441,9 @@
 
       if (r.status === 401) { location.href = '/'; return; }
       if (!r.ok) return;
-      narisiDrevo(await r.json());
+      const pod = await r.json();
+      oceneAvtorjev = pod.ocene || {};
+      narisiDrevo(pod.komentarji || []);
     }
 
     //Odda komentar ali odgovor; presledki niso dovoljeni
@@ -421,19 +488,161 @@
       el('shraniBesedilo').textContent = shranjeno ? 'Shranjeno' : 'Shrani';
     }
 
+    //Pobarva zvezdice do n; barva je v CSS
+    function pobarvaj(n) {
+      [...el('zvezdice').children].forEach((b, i) => b.classList.toggle('na', i < n));
+    }
+
+    //Gumb ostane onemogočen, dokler nista izbrani zvezdice in mnenje
+    function lahkoOdda() {
+      const t = el('ocenaBesedilo').value.trim();
+      el('ocenaPoslji').disabled = !(izbrane >= 1 && izbrane <= 5 && t.length >= 3 && t.length <= 1000);
+    }
+
+    //Odpre okno z morebitno prejšnjo oceno
+    function odpriOceno() {
+      if (!zapisek || zapisek.svoj) return;
+      izbrane = zapisek.moja ? zapisek.moja.zvezdice : 0;
+      el('ocenaBesedilo').value = zapisek.moja ? zapisek.moja.besedilo : '';
+      el('ocenaNaslov').textContent = zapisek.moja ? 'Uredi oceno' : 'Oceni zapisek';
+      el('ocenaPoslji').textContent = zapisek.moja ? 'Shrani oceno' : 'Oddaj oceno';
+      el('ocenaNapaka').textContent = '';
+      el('ocenaObrazec').hidden = false;
+      el('ocenaSeznam').hidden = true;
+      pobarvaj(izbrane);
+      lahkoOdda();
+      el('ocenaOkno').showModal();
+    }
+
+    //Ena vrstica mnenja; besedilo je vedno golo
+    function mnenje(o) {
+      const clanek = document.createElement('article');
+      const glava = document.createElement('p');
+      const zvezd = document.createElement('span');
+      const prazne = document.createElement('span');
+      const ime = document.createElement('strong');
+      const cas = document.createElement('time');
+      const bes = document.createElement('p');
+      const n = Math.max(0, Math.min(5, o.zvezdice | 0));
+
+      clanek.className = 'mnenje';
+      glava.className = 'komentar-glava';
+      zvezd.className = 'zvezda';
+      zvezd.textContent = '★'.repeat(n);
+      prazne.className = 'zvezda-prazna';
+      prazne.textContent = '★'.repeat(5 - n);
+      ime.textContent = o.avtor || 'Neznan';
+      cas.dateTime = o.datum || '';
+      cas.textContent = datumSi(o.datum);
+      bes.className = 'komentar-besedilo';
+      bes.textContent = o.besedilo || '';
+      glava.append(zvezd, prazne, ime, cas);
+      clanek.append(glava, bes);
+      return clanek;
+    }
+
+    //Odpre seznam mnenj, najnovejša prva
+    async function odpriSeznam() {
+      const sez = el('ocenaSeznam');
+      const p = document.createElement('p');
+
+      el('ocenaNaslov').textContent = 'Ocene';
+      el('ocenaObrazec').hidden = true;
+      sez.hidden = false;
+      p.className = 'komentar-prazno';
+      p.textContent = 'Nalaganje …';
+      sez.replaceChildren(p);
+      el('ocenaOkno').showModal();
+
+      const r = await fetch('/api/zapiski/' + encodeURIComponent(id) + '/ocene');
+      if (r.status === 401) { location.href = '/'; return; }
+      const seznam = r.ok ? await r.json() : [];
+
+      if (!seznam.length) {
+        p.textContent = 'Ocen še ni.';
+        sez.replaceChildren(p);
+        return;
+      }
+      sez.replaceChildren(...seznam.map(mnenje));
+    }
+
     //Id je zadnji del naslova /zapiski/:id
     const id = location.pathname.split('/').filter(Boolean).pop();
-    //Preklop shranjenosti tega zapiska
+    let zapisek = null;
+    let izbrane = 0;
+    //Preklop shranjenosti tega zapiska in števca Shranilo
     el('shraniGumb').addEventListener('click', async () => {
       const gumb = el('shraniGumb');
+      const prej = gumb.getAttribute('aria-pressed') === 'true';
       gumb.disabled = true;
       try {
         const r = await fetch('/api/zapiski/' + encodeURIComponent(id) + '/shrani', { method: 'POST' });
         if (r.status === 401) { location.href = '/'; return; }
         const pod = await r.json().catch(() => ({}));
-        if (r.ok) nastaviShrani(!!pod.shranjeno);
+        if (!r.ok) return;
+        nastaviShrani(!!pod.shranjeno);
+        if (!!pod.shranjeno !== prej && zapisek) {
+          zapisek.shranitev = Math.max(0, (zapisek.shranitev || 0) + (pod.shranjeno ? 1 : -1));
+          el('shranilo').textContent = String(zapisek.shranitev);
+        }
       } finally {
         gumb.disabled = false;
+      }
+    });
+    el('oceniGumb').addEventListener('click', odpriOceno);
+    el('ocenaGumb').addEventListener('click', odpriSeznam);
+    el('zapriOceno').addEventListener('click', () => el('ocenaOkno').close());
+    //Klik na zatemnjeno ozadje zapre okno; Esc zapre dialog sam
+    el('ocenaOkno').addEventListener('click', (e) => {
+      if (e.target === el('ocenaOkno')) el('ocenaOkno').close();
+    });
+    el('zvezdice').addEventListener('click', (e) => {
+      const z = e.target.closest('button');
+      if (!z) return;
+      izbrane = Number(z.dataset.z);
+      pobarvaj(izbrane);
+      lahkoOdda();
+    });
+    //Lebdenje pokaže zvezdice, odhod vrne izbiro
+    el('zvezdice').addEventListener('mouseover', (e) => {
+      const z = e.target.closest('button');
+      if (z) pobarvaj(Number(z.dataset.z));
+    });
+    el('zvezdice').addEventListener('mouseleave', () => pobarvaj(izbrane));
+    el('ocenaBesedilo').addEventListener('input', lahkoOdda);
+    //Oddaja ocene; strežnik zavrne prazno mnenje in neveljavne zvezdice
+    el('ocenaObrazec').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const besedilo = el('ocenaBesedilo').value.trim();
+      if (izbrane < 1 || izbrane > 5 || besedilo.length < 3) {
+        el('ocenaNapaka').textContent = 'Izberite 1–5 zvezdic in vpišite mnenje (vsaj 3 znake)';
+        return;
+      }
+      el('ocenaPoslji').disabled = true;
+      el('ocenaNapaka').textContent = '';
+      try {
+        const r = await fetch('/api/zapiski/' + encodeURIComponent(id) + '/ocena', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ zvezdice: izbrane, besedilo })
+        });
+        const odg = await r.json().catch(() => ({}));
+        if (r.status === 401) { location.href = '/'; return; }
+        if (!r.ok) {
+          el('ocenaNapaka').textContent = odg.napaka || 'Ocene ni mogoče shraniti';
+          lahkoOdda();
+          return;
+        }
+        zapisek.ocena = odg.ocena ? odg.ocena.vrednost : null;
+        zapisek.ocen = odg.ocena ? odg.ocena.stevilo : 0;
+        zapisek.moja = odg.moja;
+        el('ocena').textContent = napisOcene(zapisek);
+        el('oceniGumb').textContent = 'Uredi oceno';
+        el('ocenaOkno').close();
+        naloziKomentarje();
+      } catch {
+        el('ocenaNapaka').textContent = 'Povezava s strežnikom ni uspela.';
+        lahkoOdda();
       }
     });
     el('obrazec').addEventListener('submit', (e) => posljiKomentar(e, null));
@@ -444,7 +653,7 @@
         if (!r.ok) throw new Error();
         return r.json();
       })
-      .then(pod => { if (pod) prikazi(pod); })
+      .then(pod => { if (pod) { zapisek = pod; prikazi(pod); } })
       .catch(() => { el('stanje').textContent = 'Zapiska ni mogoče naložiti.'; });
   </script>
 </body>

@@ -1309,6 +1309,44 @@ button.gumb:disabled.gumb-miruje { opacity: 1; cursor: not-allowed; }
 .ocena-velika { margin: 0; font-size: 16px; font-weight: 700; }
 .ocena-velika .zvezda { font-size: 18px; }
 
+/* Gumbi ocene ob Shrani; ovitek drži namig lastnika */
+.ocena-vrstica { flex-wrap: wrap; }
+.ocena-dejanja { display: flex; gap: 6px; margin-left: auto; }
+.ocena-dejanja .gumb { padding: 8px 10px; }
+.oceni-ovoj { display: inline-flex; }
+.oceni-ovoj button:disabled { pointer-events: none; }
+.ocena-gumb { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; text-align: left; }
+
+/* Zvezdice v oknu: izbrane in lebdeče so #C98A28 */
+.zvezdice { display: flex; gap: 2px; }
+.zvezdice button {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: #E6DFD5;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+.zvezdice button.na { color: #C98A28; }
+
+/* Obrazec in seznam mnenj v istem oknu */
+#ocenaObrazec { display: flex; flex-direction: column; gap: 12px; }
+#ocenaObrazec[hidden],
+#ocenaSeznam[hidden] { display: none; }
+#ocenaSeznam { display: flex; flex-direction: column; gap: 12px; max-height: 50vh; overflow: auto; }
+.mnenje { padding-top: 10px; border-top: 1px solid #E6DFD5; }
+.mnenje .komentar-glava { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.mnenje .zvezda { margin-left: 0; letter-spacing: 1px; }
+.zvezda-prazna { color: #E6DFD5; letter-spacing: 1px; }
+
+/* Število shranjenih ob zaznamku na kartici */
+.shrani-st { color: #6E655E; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* Majhne zvezdice ocene ob imenu avtorja komentarja */
+.komentar-glava .zvezda,
+.komentar-glava .zvezda-prazna { font-size: 12px; letter-spacing: 0; }
+
 .avtor-blok { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
 .avtor-blok .gumb { margin-left: auto; }
 .avtor-meta { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }

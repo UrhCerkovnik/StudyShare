@@ -36,8 +36,8 @@ async function zagonBaze() {
 
   console.log('MongoDB povezan');
 
-  //Comments hrani komentarje zapiskov, ločeno od Materials
-  const imena = ['Users', 'Materials', 'Comments'];
+  //Comments hrani komentarje, Ratings pa eno oceno uporabnika na zapisek
+  const imena = ['Users', 'Materials', 'Comments', 'Ratings'];
 
   const obstojece = (
     await database.listCollections().toArray()
@@ -78,6 +78,12 @@ async function zagonBaze() {
 
   //Iskanje komentarjev enega zapiska
   await database.collection('Comments').createIndex({ materialId: 1 });
+
+  //Ena ocena na par zapisek–uporabnik; isti indeks služi tudi seznamu ocen
+  await database.collection('Ratings').createIndex(
+    { materialId: 1, userId: 1 },
+    { unique: true }
+  );
 
   console.log('Kolekcije in indeksi pripravljeni');
 
@@ -326,7 +332,7 @@ function idSeje(req) {
     : null;
 }
 
-//Povprečna ocena iz polja uporabnika, če obstaja; sicer pomišljaj
+//Povprečna ocena kot število z eno decimalko; sicer pomišljaj
 function prikaziOceno(u) {
   const v = [u.avgRating, u.rating, u.povprecnaOcena, u.ocena]
     .find(x => typeof x === 'number' && Number.isFinite(x));
@@ -392,13 +398,70 @@ function pogojSnovi(snov) {
   };
 }
 
-//Ocena zapiska samo, če ima vsaj eno oceno; prazen seznam ni ocena
-function ocenaZapiska(m) {
-  const n = Array.isArray(m.ratings) ? m.ratings.length : 0;
+//Povprečje in število ocen iz zbirke Ratings; en id vrne objekt, seznam pa mapo
+async function ocenaZapiska(idAliSeznam) {
+  const seznam = Array.isArray(idAliSeznam);
+  const idji = (seznam ? idAliSeznam : [idAliSeznam]).filter(Boolean);
+  const mapa = new Map();
 
-  if (!n || typeof m.avgRating !== 'number' || !Number.isFinite(m.avgRating)) return null;
+  //Brez dokumentov ni ocene; $avg po zapisku da povprečje in število
+  if (idji.length) {
+    const vrstice = await database.collection('Ratings').aggregate([
+      { $match: { materialId: { $in: idji } } },
+      { $group: { _id: '$materialId', povprecje: { $avg: '$stars' }, stevilo: { $sum: 1 } } }
+    ]).toArray();
 
-  return { vrednost: m.avgRating.toFixed(1), stevilo: n };
+    for (const v of vrstice) {
+      mapa.set(String(v._id), { vrednost: v.povprecje.toFixed(1), stevilo: v.stevilo });
+    }
+  }
+
+  return seznam ? mapa : (mapa.get(String(idAliSeznam)) || null);
+}
+
+//Koliko uporabnikov ima zapisek v polju saved
+async function steviloShranjenih(idji) {
+  const mapa = new Map();
+
+  if (!idji.length) return mapa;
+
+  // $unwind, da štejemo samo ta zapisek in ne ostalih v istem seznamu
+  const vrstice = await database.collection('Users').aggregate([
+    { $match: { saved: { $in: idji } } },
+    { $unwind: '$saved' },
+    { $match: { saved: { $in: idji } } },
+    { $group: { _id: '$saved', n: { $sum: 1 } } }
+  ]).toArray();
+
+  for (const v of vrstice) mapa.set(String(v._id), v.n);
+
+  return mapa;
+}
+
+//Povprečje vseh ocen na zapiskih avtorja; brez ocen je null
+async function povprecjeAvtorja(userId) {
+  const [v] = await database.collection('Materials').aggregate([
+    { $match: { userId } },
+    { $lookup: { from: 'Ratings', localField: '_id', foreignField: 'materialId', as: 'o' } },
+    { $unwind: '$o' },
+    { $group: { _id: null, povprecje: { $avg: '$o.stars' } } }
+  ]).toArray();
+
+  return v ? v.povprecje : null;
+}
+
+//Zvezdice 1–5 in mnenje od 3 do 1000 znakov, sicer slovenska napaka
+function preveriOceno(telo) {
+  const besedilo = typeof telo?.besedilo === 'string' ? telo.besedilo.trim() : '';
+  const zvezdice = telo?.zvezdice;
+
+  if (!Number.isInteger(zvezdice) || zvezdice < 1 || zvezdice > 5 || besedilo.length < 3) {
+    return { napaka: 'Izberite 1–5 zvezdic in vpišite mnenje (vsaj 3 znake)' };
+  }
+
+  if (besedilo.length > 1000) return { napaka: 'Mnenje je predolgo (največ 1000 znakov)' };
+
+  return { zvezdice, besedilo };
 }
 
 //Ime avtorja: nastavljeno ime profila, sicer uporabniško ime
@@ -443,6 +506,7 @@ function zapisKomentarja(k, imena, jaz) {
   return {
     id: k._id.toString(),
     nadrejeno: k.parentId ? k.parentId.toString() : null,
+    avtorId: String(k.authorId), // ključ v mapi ocen ob komentarjih
     avtor: imena.get(String(k.authorId)) || '',
     besedilo: k.text || '',
     datum: k.createdAt || null,
@@ -452,10 +516,8 @@ function zapisKomentarja(k, imena, jaz) {
   };
 }
 
-//Podatki kartice brez poti do datoteke; shranjeno je stanje trenutnega uporabnika
-function karticaZapiska(m, avtor, shranjeno) {
-  const ocena = ocenaZapiska(m);
-
+//Podatki kartice brez poti do datoteke; ocena in shranitev prideta iz zbirk
+function karticaZapiska(m, avtor, shranjeno, ocena, shranitev) {
   return {
     id: m._id.toString(),
     naslov: m.originalName || 'Zapisek',
@@ -464,20 +526,23 @@ function karticaZapiska(m, avtor, shranjeno) {
     tip: oznakaDatoteke(m.fileType),
     ocena: ocena ? ocena.vrednost : null,
     ocen: ocena ? ocena.stevilo : 0,
+    shranitev: shranitev || 0, // koliko uporabnikov ima zapisek shranjen
     avtor: avtor || m.user || '',
     datum: m.uploadDate || null,
     shranjeno: !!shranjeno
   };
 }
 
-//Kartica na profilu, brez ocene in avtorja
-function karticaProfila(m) {
+//Kartica na profilu, z oceno iz zbirke Ratings
+function karticaProfila(m, ocena) {
   return {
     id: m._id.toString(),
     naslov: m.originalName || 'Zapisek',
     predmet: m.subject || '',
     tema: temaZapiska(m),
-    tip: oznakaDatoteke(m.fileType)
+    tip: oznakaDatoteke(m.fileType),
+    ocena: ocena ? ocena.vrednost : null,
+    ocen: ocena ? ocena.stevilo : 0
   };
 }
 
@@ -732,17 +797,20 @@ function urediNize(seznam) {
           originalName: 1, subject: 1, topic: 1, program: 1, year: 1, fileType: 1
         };
         //Manjkajoči zapiski se ne vrnejo, zato števec ujema kartice
-        const [stevilo, zapiski, najdeni] = await Promise.all([
+        const [stevilo, zapiski, najdeni, povprecje] = await Promise.all([
           col.countDocuments(pogoj),
           col.find(pogoj, { projection: projekcija }).sort({ uploadDate: -1 }).limit(60).toArray(),
           savedIdji.length
             ? col.find({ _id: { $in: savedIdji } }, { projection: projekcija }).toArray()
-            : []
+            : [],
+          povprecjeAvtorja(id)
         ]);
+        //Ocene kartic iz zbirke Ratings, ne iz polja na gradivu
+        const ocene = await ocenaZapiska([...zapiski, ...najdeni].map(m => m._id));
         const mesto = new Map(savedIdji.map((x, i) => [String(x), i]));
         const shranjeni = najdeni
           .sort((a, b) => mesto.get(String(b._id)) - mesto.get(String(a._id)))
-          .map(karticaProfila);
+          .map(m => karticaProfila(m, ocene.get(String(m._id))));
 
         //Ime za prikaz je ločeno od uporabniškega imena za prijavo
         res.json({
@@ -750,10 +818,10 @@ function urediNize(seznam) {
           fakulteta: typeof u.faculty === 'string' ? u.faculty : '',
           bio: typeof u.bio === 'string' ? u.bio : '',
           vloga: prikaziVlogo(u),
-          ocena: prikaziOceno(u),
+          ocena: prikaziOceno({ avgRating: povprecje }),
           sledilci: prikaziSledilce(u),
           stevilo,
-          zapiski: zapiski.map(karticaProfila),
+          zapiski: zapiski.map(m => karticaProfila(m, ocene.get(String(m._id)))),
           shranjeni
         });
       } catch (e) {
@@ -966,10 +1034,8 @@ function urediNize(seznam) {
         }
 
         const pogoj = klavzule.length ? { $and: klavzule } : {};
-        //Polje avgRating na gradivu že obstaja, zato je razvrstitev po oceni dovoljena
-        const sort = String(req.query.sort || '') === 'ocena'
-          ? { avgRating: -1, uploadDate: -1 }
-          : { uploadDate: -1 };
+        //Razvrstitev po povprečju iz zbirke Ratings; zapiski brez ocene so na koncu
+        const poOceni = String(req.query.sort || '') === 'ocena';
 
         const [skupaj, fakultete, predmeti, osnutki, shranjeni] = await Promise.all([
           col.countDocuments(pogoj),
@@ -980,9 +1046,25 @@ function urediNize(seznam) {
         ]);
 
         const stranOk = Math.min(stran, Math.max(1, Math.ceil(skupaj / naStran) || 1));
-        const seznam = await col.find(pogoj).sort(sort)
-          .skip((stranOk - 1) * naStran).limit(naStran).toArray();
-        const imena = await imenaAvtorjev(seznam);
+        const preskok = (stranOk - 1) * naStran;
+        //Povprečje zvezdic; -1 postavi neocenjene za vse, ki imajo vsaj eno oceno
+        const seznam = poOceni
+          ? await col.aggregate([
+            { $match: pogoj },
+            { $lookup: { from: 'Ratings', localField: '_id', foreignField: 'materialId', as: '_o' } },
+            { $addFields: { _povp: { $ifNull: [{ $avg: '$_o.stars' }, -1] } } },
+            { $sort: { _povp: -1, uploadDate: -1 } },
+            { $skip: preskok },
+            { $limit: naStran },
+            { $project: { _o: 0, _povp: 0 } }
+          ]).toArray()
+          : await col.find(pogoj).sort({ uploadDate: -1 }).skip(preskok).limit(naStran).toArray();
+        const idjiStrani = seznam.map(m => m._id);
+        const [imena, ocene, shranitve] = await Promise.all([
+          imenaAvtorjev(seznam),
+          ocenaZapiska(idjiStrani),
+          steviloShranjenih(idjiStrani)
+        ]);
 
         res.json({
           skupaj,
@@ -994,7 +1076,9 @@ function urediNize(seznam) {
           zapiski: seznam.map(m => karticaZapiska(
             m,
             imena.get(String(m.userId)),
-            shranjeni.has(String(m._id))
+            shranjeni.has(String(m._id)),
+            ocene.get(String(m._id)),
+            shranitve.get(String(m._id)) || 0
           ))
         });
       } catch (e) {
@@ -1016,16 +1100,28 @@ function urediNize(seznam) {
 
         if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
 
-        const [imena, shranjeni] = await Promise.all([
+        const [imena, shranjeni, ocene, shranitve, moja] = await Promise.all([
           imenaAvtorjev([m]),
-          shranjeniNiz(req)
+          shranjeniNiz(req),
+          ocenaZapiska([m._id]),
+          steviloShranjenih([m._id]),
+          database.collection('Ratings').findOne({
+            materialId: m._id,
+            userId: idSeje(req)
+          })
         ]);
-
-        res.json(karticaZapiska(
+        const kartica = karticaZapiska(
           m,
           imena.get(String(m.userId)),
-          shranjeni.has(String(m._id))
-        ));
+          shranjeni.has(String(m._id)),
+          ocene.get(String(m._id)),
+          shranitve.get(String(m._id)) || 0
+        );
+
+        //Lastnik nima gumba za oceno; prejšnja ocena napolni okno
+        kartica.svoj = String(m.userId) === String(req.session.userId);
+        kartica.moja = moja ? { zvezdice: moja.stars, besedilo: moja.text } : null;
+        res.json(kartica);
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });
@@ -1072,6 +1168,78 @@ function urediNize(seznam) {
       }
     });
 
+    //Oddaja ali popravek ocene; ena na uporabnika, svojega zapiska ni mogoče oceniti
+    app.post('/api/zapiski/:id/ocena', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+        const vnos = preveriOceno(req.body);
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (vnos.napaka) return res.status(400).json({ napaka: vnos.napaka });
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
+        const materialId = new ObjectId(req.params.id);
+        const m = await database.collection('Materials').findOne(
+          { _id: materialId },
+          { projection: { userId: 1 } }
+        );
+
+        if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        if (String(m.userId) === String(uid)) {
+          return res.status(403).json({ napaka: 'Svojega zapiska ne morete oceniti' });
+        }
+
+        const filter = { materialId, userId: uid };
+        const sprememba = {
+          $set: { stars: vnos.zvezdice, text: vnos.besedilo },
+          $setOnInsert: { createdAt: new Date() }
+        };
+
+        //Edinstveni indeks drži eno vrstico; ob hkratnem vstavljanju ponovimo brez njega
+        try {
+          await database.collection('Ratings').updateOne(filter, sprememba, { upsert: true });
+        } catch (e) {
+          if (e.code !== 11000) throw e;
+          await database.collection('Ratings').updateOne(filter, { $set: sprememba.$set });
+        }
+
+        res.json({
+          ocena: await ocenaZapiska(materialId),
+          moja: { zvezdice: vnos.zvezdice, besedilo: vnos.besedilo }
+        });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Seznam mnenj, najnovejša prva; imena avtorjev so ločena od id-jev
+    app.get('/api/zapiski/:id/ocene', zahtevajPrijavo, async (req, res) => {
+      try {
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
+        const seznam = await database.collection('Ratings')
+          .find({ materialId: new ObjectId(req.params.id) })
+          .sort({ createdAt: -1 })
+          .toArray();
+        const imena = await imenaAvtorjev(seznam.map(o => ({ userId: o.userId })));
+
+        res.json(seznam.map(o => ({
+          zvezdice: o.stars,
+          avtor: imena.get(String(o.userId)) || '',
+          datum: o.createdAt,
+          besedilo: o.text || ''
+        })));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
     //Seznam komentarjev zapiska, od najstarejšega; drevo sestavi odjemalec
     app.get('/api/zapiski/:id/komentarji', zahtevajPrijavo, async (req, res) => {
       try {
@@ -1079,13 +1247,24 @@ function urediNize(seznam) {
           return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
         }
 
-        const seznam = await database.collection('Comments')
-          .find({ materialId: new ObjectId(req.params.id) })
-          .sort({ createdAt: 1 })
-          .toArray();
+        const materialId = new ObjectId(req.params.id);
+        const [seznam, ocene] = await Promise.all([
+          database.collection('Comments').find({ materialId }).sort({ createdAt: 1 }).toArray(),
+          //Mapa userId -> zvezdice za zvezdice ob imenu v komentarjih
+          database.collection('Ratings').find(
+            { materialId },
+            { projection: { userId: 1, stars: 1 } }
+          ).toArray()
+        ]);
         const imena = await imenaAvtorjev(seznam.map(k => ({ userId: k.authorId })));
+        const mapa = {};
 
-        res.json(seznam.map(k => zapisKomentarja(k, imena, req.session.userId)));
+        for (const o of ocene) mapa[String(o.userId)] = o.stars;
+
+        res.json({
+          komentarji: seznam.map(k => zapisKomentarja(k, imena, req.session.userId)),
+          ocene: mapa
+        });
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });
