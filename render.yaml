@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: studyshare
+    runtime: node
+    plan: free
+    branch: deploy-test
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: MONGO_URI
+        sync: false

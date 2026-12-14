@@ -1,0 +1,219 @@
+{
+ "stopnja": "Srednja šola",
+ "smeri": [
+  {
+   "smer": "Gimnazija",
+   "program": "Gimnazija (splošna gimnazija)",
+   "letniki": [
+    {
+     "letnik": 1,
+     "predmeti": [
+      "Slovenščina",
+      "Matematika",
+      "Prvi tuji jezik",
+      "Drugi tuji jezik",
+      "Zgodovina",
+      "Športna vzgoja",
+      "Glasba",
+      "Likovna umetnost",
+      "Geografija",
+      "Biologija",
+      "Kemija",
+      "Fizika",
+      "Informatika"
+     ]
+    },
+    {
+     "letnik": 2,
+     "predmeti": [
+      "Slovenščina",
+      "Matematika",
+      "Prvi tuji jezik",
+      "Drugi tuji jezik",
+      "Zgodovina",
+      "Športna vzgoja",
+      "Geografija",
+      "Biologija",
+      "Kemija",
+      "Fizika",
+      "Sociologija"
+     ]
+    },
+    {
+     "letnik": 3,
+     "predmeti": [
+      "Slovenščina",
+      "Matematika",
+      "Prvi tuji jezik",
+      "Drugi tuji jezik",
+      "Zgodovina",
+      "Športna vzgoja",
+      "Geografija",
+      "Biologija",
+      "Kemija",
+      "Fizika",
+      "Psihologija"
+     ]
+    },
+    {
+     "letnik": 4,
+     "predmeti": [
+      "Slovenščina",
+      "Matematika",
+      "Prvi tuji jezik",
+      "Drugi tuji jezik",
+      "Zgodovina",
+      "Športna vzgoja",
+      "Filozofija"
+     ]
+    }
+   ],
+   "opomba": "Predmetnik splošne gimnazije (posebni del programa Gimnazija). Psihologija, sociologija in filozofija so lahko po letnikih razporejene drugače (opomba ** v predmetniku). Izbirni predmeti: 2.–4. letnik.",
+   "maturitetni_predmeti": [
+    "Angleščina",
+    "Biologija",
+    "Biotehnologija",
+    "Ekonomija",
+    "Elektrotehnika",
+    "Filozofija",
+    "Fizika",
+    "Francoščina",
+    "Geografija",
+    "Glasba",
+    "Grščina",
+    "Informatika",
+    "Italijanščina kot drugi jezik na narodno mešanem območju v Slovenski Istri",
+    "Italijanščina kot materinščina",
+    "Italijanščina kot tuji jezik",
+    "Kemija",
+    "Latinščina",
+    "Likovna teorija",
+    "Madžarščina kot drugi jezik (dvojezična slovensko-madžarska gimnazija)",
+    "Madžarščina kot materinščina",
+    "Matematika",
+    "Materiali",
+    "Mehanika",
+    "Nemščina",
+    "Psihologija",
+    "Računalništvo",
+    "Ruščina",
+    "Slovenščina",
+    "Slovenščina kot drugi jezik (dvojezična slovensko-madžarska gimnazija)",
+    "Slovenščina kot drugi jezik (gimnazija z italijanskim učnim jezikom na narodno mešanem območju Slovenske Istre)",
+    "Sociologija",
+    "Sodobni ples",
+    "Španščina",
+    "Zgodovina in teorija gledališča in filma",
+    "Umetnostna zgodovina",
+    "Zgodovina",
+    ""
+   ],
+   "viri": [
+    "https://eportal.mss.edus.si/msswww/programi2007/programi/gimnazija/gimnazija/posebnidel.htm",
+    "https://www.ric.si/splosna-matura/predmeti"
+   ]
+  },
+  {
+   "smer": "Strokovna šola",
+   "program": "Srednje strokovno izobraževanje (SSI, 4 leta)",
+   "letniki": [
+    {
+     "letnik": 1,
+     "predmeti": [
+      "Slovenščina",
+      "Matematika",
+      "Tuji jezik",
+      "Športna vzgoja"
+     ]
+    },
+    {
+     "letnik": 2,
+     "predmeti": [
+      "Slovenščina",
+      "Matematika",
+      "Tuji jezik",
+      "Športna vzgoja"
+     ]
+    },
+    {
+     "letnik": 3,
+     "predmeti": [
+      "Slovenščina",
+      "Matematika",
+      "Tuji jezik",
+      "Športna vzgoja"
+     ]
+    },
+    {
+     "letnik": 4,
+     "predmeti": [
+      "Slovenščina",
+      "Matematika",
+      "Tuji jezik",
+      "Športna vzgoja"
+     ]
+    }
+   ],
+   "splosnoizobrazevalni_predmeti": [
+    "Slovenščina",
+    "Tuji jezik",
+    "Matematika",
+    "Umetnost",
+    "Fizika",
+    "Kemija",
+    "Biologija",
+    "Geografija",
+    "Zgodovina",
+    "Psihologija",
+    "Sociologija",
+    "Športna vzgoja"
+   ],
+   "opomba": "Skupni splošnoizobraževalni predmeti vseh programov SSI po uradnem okviru (CPI): slovenščina, tuji jezik, matematika, umetnost, fizika, kemija, biologija, geografija, zgodovina, psihologija ali sociologija, športna vzgoja. Slovenščina, matematika, tuji jezik in športna vzgoja potekajo v vseh štirih letnikih; razporeditev ostalih po letnikih določi posamezni program, zato so navedeni le v seznamu splosnoizobrazevalni_predmeti. Strokovni moduli so specifični za program in niso vključeni.",
+   "programi": [
+    "Aranžerski tehnik",
+    "Ekonomski tehnik",
+    "Elektrotehnik",
+    "Farmacevtski tehnik",
+    "Fotografski tehnik",
+    "Gastronomija in turizem",
+    "Geodetski tehnik",
+    "Geotehnik",
+    "Gozdarski tehnik",
+    "Gradbeni tehnik",
+    "Grafični tehnik",
+    "Hortikulturni tehnik",
+    "Kemijski tehnik",
+    "Kmetijsko-podjetniški tehnik",
+    "Kozmetični tehnik",
+    "Ladijski strojni tehnik (SI)",
+    "Lesarski tehnik",
+    "Logistični tehnik",
+    "Medijski tehnik",
+    "Metalurški tehnik",
+    "Naravovarstveni tehnik",
+    "Okoljevarstveni tehnik",
+    "Plovbni tehnik (SI)",
+    "Predšolska vzgoja",
+    "Strojni tehnik",
+    "Tehnik elektronskih komunikacij",
+    "Tehnik laboratorijske biomedicine",
+    "Tehnik mehatronike",
+    "Tehnik oblikovanja",
+    "Tehnik optik",
+    "Tehnik računalništva",
+    "Tehnik steklarstva",
+    "Tehnik varovanja",
+    "Tehnik Zobne protetike",
+    "Ustvarjalec modnih oblačil",
+    "Veterinarski tehnik",
+    "Zdravstvena nega",
+    "Zobotehnik",
+    "Živilsko prehranski tehnik"
+   ],
+   "viri": [
+    "https://cpi.si/poklicno-izobrazevanje/izobrazevalni-programi/programi/ssi/",
+    "https://eportal.mss.edus.si/msswww/programi2007/programi/Ssi/Kz-ik/katalog.htm"
+   ]
+  }
+ ]
+}
