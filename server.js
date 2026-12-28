@@ -589,7 +589,6 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           passwordHash,
           bio: '',
           following: [],
-          favorites: [],
           saved: [], // id-ji shranjenih zapiskov
           createdAt: new Date()
         });
@@ -1020,15 +1019,12 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
               .slice(0, -1)
               .join('.'),
 
-            fileName: shranjena.ime,
             gridFsId: shranjena.id,
 
             fileType: shranjena.koncnica.slice(1),
 
             report: [],
-            ratings: [],
             avgRating: 0.0,
-            comments: [],
 
             uploadDate: new Date()
           };
