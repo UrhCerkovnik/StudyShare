@@ -2303,9 +2303,11 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         }
 
         const koncnica = '.' + String(m.fileType || '').toLowerCase();
-        const ime = encodeURIComponent(
-          (m.originalName || 'zapisek') + (koncnica.length > 1 ? koncnica : '')
-        );
+        // Izvirno ime za glavo; šumniki gredo v filename*.
+        const surovoIme = (m.originalName || 'zapisek') + (koncnica.length > 1 ? koncnica : '');
+        const asciiIme = surovoIme.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
+        // ?prenesi=1 prenese datoteko; sicer (tudi ?inline=1) jo brskalnik prikaže.
+        const nacin = (req.query.prenesi && req.query.inline !== '1') ? 'attachment' : 'inline';
 
         res.setHeader(
           'Content-Type',
@@ -2314,7 +2316,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         res.setHeader('Content-Length', dat.length);
         res.setHeader(
           'Content-Disposition',
-          `${req.query.prenesi ? 'attachment' : 'inline'}; filename*=UTF-8''${ime}`
+          `${nacin}; filename="${asciiIme}"; filename*=UTF-8''${encodeURIComponent(surovoIme)}`
         );
 
         const tok = gridfs.openDownloadStream(idDatoteke);

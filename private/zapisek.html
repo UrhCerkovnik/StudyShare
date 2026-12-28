@@ -66,10 +66,17 @@
               <button type="button" id="zoomVen" aria-label="Pomanjšaj">−</button>
               <button type="button" id="zoomNot" aria-label="Povečaj">+</button>
             </div>
-            <a class="gumb gumb-glavni" id="prenesi">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M4 20h16"/></svg>
-              <span id="prenesiBesedilo">Prenesi</span>
-            </a>
+            <div class="ogled-gumbi">
+              <!-- PDF odpre v novem zavihku; pri slikah ostane skrit -->
+              <a class="gumb gumb-glavni" id="odpri" hidden target="_blank" rel="noopener">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"/></svg>
+                Odpri v novem zavihku
+              </a>
+              <a class="gumb gumb-glavni" id="prenesi">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M4 20h16"/></svg>
+                <span id="prenesiBesedilo">Prenesi</span>
+              </a>
+            </div>
           </div>
         </section>
 
@@ -363,6 +370,7 @@
         el('platno').replaceChildren();
         el('zoom').hidden = true;
         el('prenesi').hidden = true;
+        el('odpri').hidden = true;
         document.querySelector('.ogled-vrstica').hidden = true;
         el('oceniOvoj').hidden = true;
         el('shraniGumb').hidden = true;
@@ -392,6 +400,10 @@
       const url = '/api/gradivo/' + encodeURIComponent(pod.id) + '/datoteka';
       el('prenesi').href = url + '?prenesi=1';
       el('prenesiBesedilo').textContent = tip === 'pdf' ? 'Prenesi PDF' : 'Prenesi';
+      // Gumb za nov zavihek samo pri PDF; brskalnik ga prikaže kot goli PDF.
+      const odpri = el('odpri');
+      odpri.hidden = tip !== 'pdf';
+      if (tip === 'pdf') odpri.href = url + '?inline=1';
       el('stanje').hidden = true;
 
       if (tip === 'pdf') {

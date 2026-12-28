@@ -1260,6 +1260,7 @@ body.brskanje .filtri { max-width: none; }
 .ogled-vrstica {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 10px 12px;
   border-top: 1px solid #E6DFD5;
@@ -1282,7 +1283,14 @@ body.brskanje .filtri { max-width: none; }
 
 .zoom button:disabled { opacity: 0.4; cursor: not-allowed; }
 
-#prenesi { margin-left: auto; }
+/* Gumba za ogled in prenos ostaneta desno; na ozkem zaslonu se ovijeta */
+.ogled-gumbi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+  justify-content: flex-end;
+}
 
 .komentarji,
 .stranska { padding: 18px 20px; }
