@@ -34,7 +34,7 @@ async function zazeniStreznik() {
     });
   });
 
-  return { mongo, otrok, naslov: 'http://127.0.0.1:' + port };
+  return { mongo, otrok, naslov: 'http://127.0.0.1:' + port, mongoUri: mongo.getUri() };
 }
 
 async function ustaviStreznik(stanje) {

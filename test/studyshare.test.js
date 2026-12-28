@@ -1,7 +1,14 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
+const { MongoClient, ObjectId } = require('mongodb');
 const { zazeniStreznik, ustaviStreznik, vzorecPdf } = require('./pomoc');
+
+// Registracija po združitvi zahteva geslo z vsaj 8 znaki in soglasje.
+const GESLO = 'geslo123';
+function registracija(username, email) {
+  return { username, email, password: GESLO, pogoji: true };
+}
 
 describe('StudyShare', () => {
   let stanje;
@@ -20,7 +27,7 @@ describe('StudyShare', () => {
     const agent = request.agent(naslov);
     const registracija = await agent
       .post('/api/register')
-      .send({ username: 'testnik', email: 'testnik@example.com', password: 'geslo12' });
+      .send(registracija('testnik', 'testnik@example.com'));
 
     assert.equal(registracija.status, 200);
     assert.equal(registracija.body.ok, true);
@@ -41,7 +48,7 @@ describe('StudyShare', () => {
     const agent = request.agent(naslov);
     const prijava = await agent
       .post('/api/login')
-      .send({ email: 'testnik@example.com', password: 'geslo12' });
+      .send({ email: 'testnik@example.com', password: GESLO });
 
     assert.equal(prijava.status, 200);
     assert.equal(prijava.body.ok, true);
@@ -49,7 +56,7 @@ describe('StudyShare', () => {
 
   it('zavrne nalaganje brez datoteke in z napačnim tipom', async () => {
     const agent = request.agent(naslov);
-    await agent.post('/api/login').send({ email: 'testnik@example.com', password: 'geslo12' });
+    await agent.post('/api/login').send({ email: 'testnik@example.com', password: GESLO });
 
     const brez = await agent
       .post('/api/gradivo')
@@ -71,7 +78,7 @@ describe('StudyShare', () => {
 
   it('sprejme veljaven PDF in zaščiti zasebne poti', async () => {
     const agent = request.agent(naslov);
-    await agent.post('/api/login').send({ email: 'testnik@example.com', password: 'geslo12' });
+    await agent.post('/api/login').send({ email: 'testnik@example.com', password: GESLO });
 
     const nalaganje = await agent
       .post('/api/gradivo')
@@ -94,7 +101,7 @@ describe('StudyShare', () => {
 
   it('lastnik ne more oceniti svojega zapiska, drug uporabnik pa lahko', async () => {
     const lastnik = request.agent(naslov);
-    await lastnik.post('/api/login').send({ email: 'testnik@example.com', password: 'geslo12' });
+    await lastnik.post('/api/login').send({ email: 'testnik@example.com', password: GESLO });
 
     const seznam = await lastnik.get('/api/zapiski');
     assert.equal(seznam.status, 200);
@@ -107,16 +114,45 @@ describe('StudyShare', () => {
     assert.equal(svoja.status, 403);
 
     const drugi = request.agent(naslov);
-    await drugi.post('/api/register').send({
-      username: 'drugi',
-      email: 'drugi@example.com',
-      password: 'geslo12'
-    });
+    await drugi.post('/api/register').send(registracija('drugi', 'drugi@example.com'));
 
     const ocena = await drugi
       .post('/api/zapiski/' + id + '/ocena')
       .send({ zvezdice: 4, besedilo: 'Uporabni zapiski.' });
     assert.equal(ocena.status, 200);
     assert.equal(ocena.body.ocena.stevilo, 1);
+  });
+
+  it('izbris računa osveži avgRating in ratingCount tujega zapiska', async () => {
+    const lastnik = request.agent(naslov);
+    await lastnik.post('/api/login').send({ email: 'testnik@example.com', password: GESLO });
+    const seznam = await lastnik.get('/api/zapiski');
+    const id = seznam.body.zapiski[0].id;
+
+    const ocenjevalec = request.agent(naslov);
+    await ocenjevalec.post('/api/register').send(registracija('ocenjevalec', 'ocenjevalec@example.com'));
+    const ocena = await ocenjevalec
+      .post('/api/zapiski/' + id + '/ocena')
+      .send({ zvezdice: 5, besedilo: 'Odlični zapiski.' });
+    assert.equal(ocena.status, 200);
+
+    const izbris = await ocenjevalec
+      .post('/api/racun/izbris')
+      .send({ potrditev: GESLO });
+    assert.equal(izbris.status, 200);
+
+    const client = new MongoClient(stanje.mongoUri);
+    await client.connect();
+    try {
+      const m = await client.db('StudyShare').collection('Materials').findOne(
+        { _id: new ObjectId(id) },
+        { projection: { avgRating: 1, ratingCount: 1 } }
+      );
+      // Ostane ocena uporabnika drugi (4); ocena izbrisanega računa ne šteje več.
+      assert.equal(m.ratingCount, 1);
+      assert.equal(m.avgRating, 4);
+    } finally {
+      await client.close();
+    }
   });
 });
