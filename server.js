@@ -52,8 +52,8 @@ async function zagonBaze() {
 
   console.log('MongoDB povezan');
 
-  //Comments hrani komentarje, Ratings ocene, Notifications pa obvestila sledilcem
-  const imena = ['Users', 'Materials', 'Comments', 'Ratings', 'Notifications'];
+  //Comments hrani komentarje, Ratings ocene, Notifications obvestila, Reports prijave vsebine
+  const imena = ['Users', 'Materials', 'Comments', 'Ratings', 'Notifications', 'Reports'];
 
   const obstojece = (
     await database.listCollections().toArray()
@@ -112,6 +112,12 @@ async function zagonBaze() {
 
   //Obvestila enega uporabnika (prehod po zvoncu)
   await database.collection('Notifications').createIndex({ userId: 1 });
+
+  //Ena prijava na uporabnika in predmet (zapisek ali komentar)
+  await database.collection('Reports').createIndex(
+    { userId: 1, tip: 1, ciljId: 1 },
+    { unique: true }
+  );
 
   console.log('Kolekcije in indeksi pripravljeni');
 
@@ -1429,6 +1435,75 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           imena,
           uid.toString()
         ));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Prijava tujega zapiska ali komentarja; ena na uporabnika in predmet
+    app.post('/api/prijave', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+        const tip = String(req.body.tip || '');
+        const razlog = String(req.body.razlog || '');
+        const besedilo = String(req.body.besedilo || '').trim();
+        const RAZLOGI = ['neprimerno', 'avtorske', 'napacno', 'drugo'];
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (tip !== 'zapisek' && tip !== 'komentar') {
+          return res.status(400).json({ napaka: 'Neveljavna vrsta prijave' });
+        }
+        if (!RAZLOGI.includes(razlog)) {
+          return res.status(400).json({ napaka: 'Izberite razlog prijave' });
+        }
+        if (besedilo.length > 500) {
+          return res.status(400).json({ napaka: 'Besedilo je predolgo (največ 500 znakov)' });
+        }
+        if (!ObjectId.isValid(req.body.id)) {
+          return res.status(404).json({ napaka: 'Vsebina ne obstaja' });
+        }
+
+        const ciljId = new ObjectId(req.body.id);
+        let lastnik = null;
+
+        if (tip === 'zapisek') {
+          const m = await database.collection('Materials').findOne(
+            { _id: ciljId },
+            { projection: { userId: 1 } }
+          );
+          if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+          lastnik = m.userId;
+        } else {
+          const k = await database.collection('Comments').findOne(
+            { _id: ciljId },
+            { projection: { authorId: 1 } }
+          );
+          if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+          lastnik = k.authorId;
+        }
+
+        if (String(lastnik) === String(uid)) {
+          return res.status(403).json({ napaka: 'Svoje vsebine ne morete prijaviti' });
+        }
+
+        try {
+          await database.collection('Reports').insertOne({
+            userId: uid,
+            tip,
+            ciljId,
+            razlog,
+            besedilo,
+            createdAt: new Date()
+          });
+        } catch (e) {
+          if (e.code === 11000) {
+            return res.status(409).json({ napaka: 'To vsebino ste že prijavili' });
+          }
+          throw e;
+        }
+
+        res.status(201).json({ ok: true });
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });
