@@ -36,12 +36,21 @@
           <input id="r-username" placeholder="Uporabniško ime" minlength="3" maxlength="30" pattern="[A-Za-z0-9_-]+" title="3–30 znakov: črke, številke, _ ali -" required>
           <input id="r-email" type="email" placeholder="E-pošta" maxlength="254" required>
           <input id="r-geslo" type="password" placeholder="Geslo (vsaj 8 znakov)" minlength="8" maxlength="128" required>
+          <label class="soglasje">
+            <input id="r-pogoji" type="checkbox">
+            <span>Strinjam se s <a href="/pogoji">pogoji uporabe</a> in <a href="/zasebnost">politiko zasebnosti</a></span>
+          </label>
           <button type="button" class="submit-btn" onclick="registracija()">Registracija</button>
         </div>
       </div>
 
       <p id="napaka" aria-live="polite"></p>
     </div>
+    <p class="pravne-povezave">
+      <a href="/pogoji">Pogoji uporabe</a>
+      ·
+      <a href="/zasebnost">Zasebnost</a>
+    </p>
   </div>
 
     
@@ -120,10 +129,15 @@
         napakaEl.textContent = 'Geslo je predolgo (največ 128 znakov)';
         return;
       }
+      if (!document.getElementById('r-pogoji').checked) {
+        napakaEl.textContent = 'Za registracijo se strinjajte s pogoji uporabe in politiko zasebnosti';
+        return;
+      }
       poslji('/api/register', {
         username,
         email,
         password: geslo,
+        pogoji: true,
       });
     }
   </script>

@@ -180,3 +180,28 @@ body {
   text-align: center;
   pointer-events: none;
 }
+
+.soglasje {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: #6e5f5b;
+  line-height: 1.35;
+}
+
+.soglasje input {
+  width: auto;
+  margin-top: 3px;
+}
+
+.soglasje a,
+.pravne-povezave a {
+  color: #9f781f;
+}
+
+.pravne-povezave {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #6e5f5b;
+}
