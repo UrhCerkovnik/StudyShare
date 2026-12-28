@@ -109,37 +109,21 @@
   </footer>
 
   <script src="/izobrazevanje.js"></script>
+  <script src="/mnozina.js"></script>
   <script>
     const el = (id) => document.getElementById(id);
     //Ikona datoteke in zaznamek za shranjevanje
     const IKONA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
     const ZAZNAMEK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>';
 
-    //Beseda ob številu ocen
-    function ocenBeseda(n) {
-      const e = n % 100, d = n % 10;
-      if ((e < 10 || e > 20) && d === 1) return 'ocena';
-      if ((e < 10 || e > 20) && d === 2) return 'oceni';
-      if ((e < 10 || e > 20) && (d === 3 || d === 4)) return 'ocene';
-      return 'ocen';
-    }
-
     //Slovenska oblika števila zadetkov
     function rezultatov(n) {
-      const e = n % 100, d = n % 10;
-      if (e !== 11 && d === 1) return n + ' rezultat';
-      if (e !== 12 && d === 2) return n + ' rezultata';
-      if (e !== 13 && e !== 14 && (d === 3 || d === 4)) return n + ' rezultati';
-      return n + ' rezultatov';
+      return n + ' ' + slovenskaOblika(n, ['rezultat', 'rezultata', 'rezultati', 'rezultatov']);
     }
 
     //Slovenska oblika besede zapisek
     function zapiskov(n) {
-      const e = n % 100, d = n % 10;
-      if ((e < 10 || e > 20) && d === 1) return 'zapisek';
-      if ((e < 10 || e > 20) && d === 2) return 'zapiska';
-      if ((e < 10 || e > 20) && (d === 3 || d === 4)) return 'zapiski';
-      return 'zapiskov';
+      return slovenskaOblika(n, ['zapisek', 'zapiska', 'zapiski', 'zapiskov']);
     }
 
     //Naslov strani ohrani trenutne filtre

@@ -166,6 +166,7 @@
     </nav>
   </footer>
 
+  <script src="/mnozina.js"></script>
   <script>
     const el = (id) => document.getElementById(id);
     // userId -> zvezdice avtorja na tem zapisku
@@ -189,15 +190,6 @@
       return pod.ocena
         ? pod.ocena + ' (' + pod.ocen + ' ' + ocenBeseda(pod.ocen) + ')'
         : '–';
-    }
-
-    //Beseda ob številu ocen
-    function ocenBeseda(n) {
-      const e = n % 100, d = n % 10;
-      if ((e < 10 || e > 20) && d === 1) return 'ocena';
-      if ((e < 10 || e > 20) && d === 2) return 'oceni';
-      if ((e < 10 || e > 20) && (d === 3 || d === 4)) return 'ocene';
-      return 'ocen';
     }
 
     //Povečava slike; PDF uporablja vgrajene gumbe bralnika
