@@ -301,11 +301,22 @@
       el('mojAvatar').textContent = zacetnice(ime);
     });
 
-    //Pokaže ali skrije napako pod obrazcem
-    function napakaKomentarja(besedilo) {
-      const n = el('komentarNapaka');
-      n.hidden = !besedilo;
-      n.textContent = besedilo || '';
+    //Pokaže napako pod glavnim obrazcem ali pod obrazcem odgovora, ki ni uspel
+    function napakaKomentarja(besedilo, obrazec) {
+      const glavni = el('komentarNapaka');
+      glavni.hidden = true;
+      glavni.textContent = '';
+      document.querySelectorAll('.komentar-napaka-odgovor').forEach(p => p.remove());
+      if (!besedilo) return;
+      if (obrazec && obrazec !== el('obrazec')) {
+        const n = document.createElement('p');
+        n.className = 'komentar-napaka komentar-napaka-odgovor';
+        n.textContent = besedilo;
+        obrazec.after(n);
+        return;
+      }
+      glavni.hidden = false;
+      glavni.textContent = besedilo;
     }
 
     //Iz ploskega seznama naredi drevo; vrstni red ostane od najstarejšega
@@ -457,7 +468,7 @@
       e.preventDefault();
       const besedilo = e.target.besedilo.value.trim();
 
-      if (!besedilo) { napakaKomentarja('Komentar ne sme biti prazen'); return; }
+      if (!besedilo) { napakaKomentarja('Komentar ne sme biti prazen', e.target); return; }
 
       napakaKomentarja('');
       const r = await fetch('/api/zapiski/' + encodeURIComponent(id) + '/komentarji', {
@@ -467,7 +478,7 @@
       });
       const pod = await r.json().catch(() => ({}));
 
-      if (!r.ok) { napakaKomentarja(pod.napaka || 'Komentarja ni mogoče shraniti'); return; }
+      if (!r.ok) { napakaKomentarja(pod.napaka || 'Komentarja ni mogoče shraniti', e.target); return; }
 
       e.target.reset();
       if (e.target !== el('obrazec')) e.target.hidden = true;
