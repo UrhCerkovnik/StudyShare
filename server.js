@@ -46,6 +46,19 @@ const omejitevPrijave = rateLimit({
   }
 });
 
+// Omejitev urejanja, brisanja in prijav vsebine.
+const omejitevDejanj = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    res.status(429).json({
+      napaka: 'Preveč poskusov. Poskusite znova čez nekaj minut.'
+    });
+  }
+});
+
 let database;
 let client;
 // Datoteke zapiskov (GridFS), ista povezava kot ostale zbirke.
@@ -940,7 +953,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     });
 
     // Trajni izbris računa; potrditev je geslo ali uporabniško ime
-    app.post('/api/racun/izbris', zahtevajPrijavo, async (req, res) => {
+    app.post('/api/racun/izbris', zahtevajPrijavo, omejitevDejanj, async (req, res) => {
       try {
         const uid = idSeje(req);
 
@@ -1599,7 +1612,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     });
 
     //Uredi naslov, opis in verigo izobraževanja; datoteka ostane
-    app.post('/api/zapiski/:id/uredi', zahtevajPrijavo, async (req, res) => {
+    app.post('/api/zapiski/:id/uredi', zahtevajPrijavo, omejitevDejanj, async (req, res) => {
       try {
         const uid = idSeje(req);
 
@@ -1654,7 +1667,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     });
 
     //Izbriše lastni zapisek, datoteko v GridFS in povezane zapise
-    app.delete('/api/zapiski/:id', zahtevajPrijavo, async (req, res) => {
+    app.delete('/api/zapiski/:id', zahtevajPrijavo, omejitevDejanj, async (req, res) => {
       try {
         const uid = idSeje(req);
 
@@ -1900,7 +1913,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     });
 
     //Uredi besedilo lastnega komentarja ali odgovora; prazno ni dovoljeno
-    app.post('/api/komentarji/:id/uredi', zahtevajPrijavo, async (req, res) => {
+    app.post('/api/komentarji/:id/uredi', zahtevajPrijavo, omejitevDejanj, async (req, res) => {
       try {
         const uid = idSeje(req);
         const besedilo = String(req.body.besedilo || '').trim();
@@ -1939,7 +1952,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     });
 
     //Izbriše lastni komentar; z odgovori ostane kot [izbrisano], sicer izgine
-    app.post('/api/komentarji/:id/izbrisi', zahtevajPrijavo, async (req, res) => {
+    app.post('/api/komentarji/:id/izbrisi', zahtevajPrijavo, omejitevDejanj, async (req, res) => {
       try {
         const uid = idSeje(req);
 
@@ -1978,7 +1991,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     });
 
     //Prijava tujega zapiska ali komentarja; ena na uporabnika in predmet
-    app.post('/api/prijave', zahtevajPrijavo, async (req, res) => {
+    app.post('/api/prijave', zahtevajPrijavo, omejitevDejanj, async (req, res) => {
       try {
         const uid = idSeje(req);
         const tip = String(req.body.tip || '');
