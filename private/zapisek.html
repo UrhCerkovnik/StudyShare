@@ -106,6 +106,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
               <span id="shraniBesedilo">Shrani</span>
             </button>
+            <!-- Izbriši vidi samo avtor zapiska -->
+            <button type="button" class="gumb gumb-obroba" id="izbrisiGumb" hidden>Izbriši</button>
           </div>
         </div>
         <div class="avtor-blok">
@@ -252,6 +254,8 @@
       nastaviShrani(!!pod.shranjeno);
       el('shraniGumb').disabled = false;
       nastaviSledi(!!pod.sledim);
+      // Gumb za brisanje samo na lastnem zapisku
+      el('izbrisiGumb').hidden = !pod.svoj;
 
       const oznake = el('oznake');
       (pod.tema || '').split('·').map(s => s.trim()).filter(Boolean).forEach(t => {
@@ -627,6 +631,27 @@
           el('shranilo').textContent = String(zapisek.shranitev);
         }
       } finally {
+        gumb.disabled = false;
+      }
+    });
+    //Potrditev, nato brisanje lastnega zapiska in vrnitev na profil
+    el('izbrisiGumb').addEventListener('click', async () => {
+      if (!zapisek?.svoj) return;
+      if (!confirm('Ali res želite izbrisati ta zapisek?')) return;
+      const gumb = el('izbrisiGumb');
+      gumb.disabled = true;
+      try {
+        const r = await fetch('/api/zapiski/' + encodeURIComponent(id), { method: 'DELETE' });
+        if (r.status === 401) { location.href = '/'; return; }
+        const pod = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          alert(pod.napaka || 'Zapiska ni mogoče izbrisati');
+          gumb.disabled = false;
+          return;
+        }
+        location.href = '/profil';
+      } catch {
+        alert('Povezava s strežnikom ni uspela.');
         gumb.disabled = false;
       }
     });

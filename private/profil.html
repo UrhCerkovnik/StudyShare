@@ -149,8 +149,8 @@
       return deli.map(d => d.charAt(0).toUpperCase()).join('') || '?';
     }
 
-    //Kartica lastnega zapiska; klik odpre stran s predogledom
-    function kartica(m) {
+    //Kartica zapiska; klik odpre predogled. lastni doda gumb Izbriši
+    function kartica(m, lastni) {
       const tip = ['pdf', 'png', 'jpg'].includes(m.tip) ? m.tip : 'pdf';
       const clanek = document.createElement('a');
       clanek.className = 'kartica-zapiska kartica-' + tip;
@@ -201,11 +201,54 @@
       }
       clanek.append(ocena);
 
+      //Izbriši samo na lastnih naloženih zapiskih, ne na shranjenih tujih
+      if (lastni) {
+        const dejanja = document.createElement('div');
+        const brisi = document.createElement('button');
+        dejanja.className = 'kartica-akcije';
+        brisi.type = 'button';
+        brisi.className = 'gumb-besedilo';
+        brisi.textContent = 'Izbriši';
+        brisi.addEventListener('click', (e) => izbrisiZapisek(e, m.id, brisi));
+        dejanja.append(brisi);
+        clanek.append(dejanja);
+      }
+
       return clanek;
     }
 
+    //Potrditev in brisanje lastnega zapiska; kartica izgine iz seznama
+    async function izbrisiZapisek(e, zapisekId, gumb) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!confirm('Ali res želite izbrisati ta zapisek?')) return;
+      gumb.disabled = true;
+      try {
+        const r = await fetch('/api/zapiski/' + encodeURIComponent(zapisekId), { method: 'DELETE' });
+        if (r.status === 401) { location.href = '/'; return; }
+        const pod = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          alert(pod.napaka || 'Zapiska ni mogoče izbrisati');
+          gumb.disabled = false;
+          return;
+        }
+        if (!profil) return;
+        profil.zapiski = (profil.zapiski || []).filter(x => x.id !== zapisekId);
+        profil.shranjeni = (profil.shranjeni || []).filter(x => x.id !== zapisekId);
+        profil.stevilo = Math.max(0, (profil.stevilo || 1) - 1);
+        el('stZapiskov').textContent = profil.stevilo;
+        el('stZavihek').textContent = profil.stevilo;
+        el('stShranjeni').textContent = profil.shranjeni.length;
+        narisiSeznam(el('panelZapiski'), profil.zapiski, 'Niste še naložili zapiskov.', true);
+        narisiSeznam(el('panelShranjeni'), profil.shranjeni, 'Nimate shranjenih zapiskov.');
+      } catch {
+        alert('Povezava s strežnikom ni uspela.');
+        gumb.disabled = false;
+      }
+    }
+
     //Nariše kartice ali prazno sporočilo v izbrani zavihek
-    function narisiSeznam(panel, seznam, prazno) {
+    function narisiSeznam(panel, seznam, prazno, lastni) {
       panel.replaceChildren();
       if (!seznam.length) {
         const p = document.createElement('p');
@@ -216,7 +259,7 @@
       }
       const mreza = document.createElement('div');
       mreza.className = 'mreza';
-      seznam.forEach(m => mreza.append(kartica(m)));
+      seznam.forEach(m => mreza.append(kartica(m, lastni)));
       panel.append(mreza);
     }
 
@@ -235,7 +278,7 @@
       el('stShranjeni').textContent = (p.shranjeni || []).length;
       el('ocena').textContent = p.ocena;
       el('stSledilci').textContent = p.sledilci;
-      narisiSeznam(el('panelZapiski'), p.zapiski || [], 'Niste še naložili zapiskov.');
+      narisiSeznam(el('panelZapiski'), p.zapiski || [], 'Niste še naložili zapiskov.', true);
       narisiSeznam(el('panelShranjeni'), p.shranjeni || [], 'Nimate shranjenih zapiskov.');
       narisiAvtorje(p.sledeni || []);
     }
