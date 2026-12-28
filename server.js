@@ -1099,8 +1099,28 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         const klavzule = [];
 
         // Vsak izbran nivo zoži seznam; prazni nivoji se ne upoštevajo.
-        if (stopnja) klavzule.push({ stopnja });
-        if (fakulteta) klavzule.push({ fakulteta });
+        // Stari zapiski nimajo stopnja/fakulteta, ampak educationalInstitution in faculty/institution.
+        if (stopnja) {
+          klavzule.push({
+            $or: [
+              { stopnja },
+              { stopnja: { $exists: false }, educationalInstitution: stopnja }
+            ]
+          });
+        }
+        if (fakulteta) {
+          // Nova oznaka je "Članica (UL)", stara polja hranijo samo ime članice.
+          const brezUniverze = fakulteta.replace(/\s+\([^)]*\)\s*$/, '');
+          klavzule.push({
+            $or: [
+              { fakulteta },
+              { faculty: fakulteta },
+              { institution: fakulteta },
+              { faculty: brezUniverze },
+              { institution: brezUniverze }
+            ]
+          });
+        }
         if (smer) klavzule.push({ smer });
         if (letnik && Number.isInteger(Number(letnik))) klavzule.push({ letnik: Number(letnik) });
         // Predmet zadene novo polje ali predmet starega zapiska.
