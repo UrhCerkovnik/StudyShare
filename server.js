@@ -1,4 +1,7 @@
 
+// Lokalne nastavitve iz .env; na Renderju ostanejo spremenljivke okolja.
+require('dotenv').config();
+
 const path = require('path');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
