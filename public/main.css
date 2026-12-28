@@ -1269,6 +1269,7 @@ input.komentar-vnos::placeholder { color: #6E655E; }
 .komentar-telo { flex: 1; min-width: 0; }
 .komentar-glava { margin: 0; font-size: 14px; }
 .komentar-glava time { margin-left: 8px; color: #6E655E; font-size: 13px; font-weight: 400; }
+.komentar-urejeno { margin-left: 6px; color: #6E655E; font-size: 12px; font-weight: 400; }
 .komentar-besedilo { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .komentar-dejanja { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
 

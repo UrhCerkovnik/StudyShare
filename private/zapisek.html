@@ -440,6 +440,13 @@
         glava.append(zvezd, prazne);
       }
       glava.append(cas);
+      // Po urejanju majhen napis ob datumu
+      if (k.urejeno) {
+        const ozn = document.createElement('span');
+        ozn.className = 'komentar-urejeno';
+        ozn.textContent = '(urejeno)';
+        glava.append(ozn);
+      }
       bes.className = 'komentar-besedilo';
       bes.textContent = k.besedilo;
       dejanja.className = 'komentar-dejanja';
@@ -465,7 +472,37 @@
       });
       obrazec.addEventListener('submit', (e) => posljiKomentar(e, k.id));
       dejanja.append(gumbGlasu(k, 'vsec', 'Všeč'), gumbGlasu(k, 'nevsec', 'Ni všeč'), odgovori);
-      telo.append(glava, bes, dejanja, obrazec);
+      // Uredi in obrazec samo avtorju komentarja
+      if (k.svoj) {
+        const uredi = document.createElement('button');
+        const uObrazec = document.createElement('form');
+        const uVnos = document.createElement('input');
+        const uPoslji = document.createElement('button');
+        uredi.type = 'button';
+        uredi.className = 'gumb-besedilo';
+        uredi.textContent = 'Uredi';
+        uObrazec.className = 'komentar-vrstica';
+        uObrazec.hidden = true;
+        uVnos.className = 'komentar-vnos';
+        uVnos.name = 'besedilo';
+        uVnos.maxLength = 2000;
+        uVnos.value = k.besedilo;
+        uVnos.setAttribute('aria-label', 'Uredi komentar');
+        uVnos.required = true;
+        uPoslji.type = 'submit';
+        uPoslji.className = 'gumb gumb-glavni';
+        uPoslji.textContent = 'Shrani';
+        uObrazec.append(uVnos, uPoslji);
+        uredi.addEventListener('click', () => {
+          uObrazec.hidden = !uObrazec.hidden;
+          if (!uObrazec.hidden) uVnos.focus();
+        });
+        uObrazec.addEventListener('submit', (e) => urediKomentar(e, k.id));
+        dejanja.append(uredi);
+        telo.append(glava, bes, dejanja, obrazec, uObrazec);
+      } else {
+        telo.append(glava, bes, dejanja, obrazec);
+      }
       clanek.append(av, telo);
       nit.append(clanek);
 
@@ -537,6 +574,27 @@
 
       e.target.reset();
       if (e.target !== el('obrazec')) e.target.hidden = true;
+      naloziKomentarje();
+    }
+
+    //Shrani novo besedilo lastnega komentarja; prazno zavrne že odjemalec
+    async function urediKomentar(e, komentarId) {
+      e.preventDefault();
+      const besedilo = e.target.besedilo.value.trim();
+
+      if (!besedilo) { napakaKomentarja('Komentar ne sme biti prazen'); return; }
+
+      napakaKomentarja('');
+      const r = await fetch('/api/komentarji/' + encodeURIComponent(komentarId) + '/uredi', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ besedilo })
+      });
+      const pod = await r.json().catch(() => ({}));
+
+      if (r.status === 401) { location.href = '/'; return; }
+      if (!r.ok) { napakaKomentarja(pod.napaka || 'Komentarja ni mogoče shraniti'); return; }
+
       naloziKomentarje();
     }
 

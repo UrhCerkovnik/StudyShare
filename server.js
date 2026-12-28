@@ -425,7 +425,9 @@ function zapisKomentarja(k, imena, jaz) {
     datum: k.createdAt || null,
     vsec: vsec.length,
     nevsec: nevsec.length,
-    moj: vsec.includes(jaz) ? 'vsec' : nevsec.includes(jaz) ? 'nevsec' : null
+    moj: vsec.includes(jaz) ? 'vsec' : nevsec.includes(jaz) ? 'nevsec' : null,
+    svoj: String(k.authorId) === jaz, // gumbi Uredi samo avtorju
+    urejeno: !!k.editedAt
   };
 }
 
@@ -1489,6 +1491,44 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           imena,
           uid.toString()
         ));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Uredi besedilo lastnega komentarja ali odgovora; prazno ni dovoljeno
+    app.post('/api/komentarji/:id/uredi', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+        const besedilo = String(req.body.besedilo || '').trim();
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+        }
+        if (!besedilo) return res.status(400).json({ napaka: 'Komentar ne sme biti prazen' });
+        if (besedilo.length > DOLZINA_KOMENTARJA) {
+          return res.status(400).json({ napaka: 'Komentar je predolg (največ 2000 znakov)' });
+        }
+
+        const col = database.collection('Comments');
+        const k = await col.findOne({ _id: new ObjectId(req.params.id) });
+
+        if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+        // Urejanje je dovoljeno samo avtorju
+        if (String(k.authorId) !== String(uid)) {
+          return res.status(403).json({ napaka: 'Komentar lahko ureja samo avtor' });
+        }
+
+        const nov = await col.findOneAndUpdate(
+          { _id: k._id },
+          { $set: { text: besedilo, editedAt: new Date() } },
+          { returnDocument: 'after' }
+        );
+        const imena = await imenaAvtorjev([{ userId: nov.authorId }]);
+
+        res.json(zapisKomentarja(nov, imena, uid.toString()));
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });
