@@ -8,6 +8,7 @@ const { Server } = require('socket.io');
 const { MongoClient, ObjectId, GridFSBucket } = require('mongodb');
 const session = require('express-session');
 const { MongoStore } = require('connect-mongo');
+const { rateLimit } = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 
 const multer = require('multer');
@@ -26,7 +27,24 @@ const io = new Server(server);
 // Render nastavi PORT; lokalno ostane 3000. Vezava na vsa vmesnika.
 const port = process.env.PORT || 3000;
 app.disable('x-powered-by');
-if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+// Render je pred aplikacijo; omejitev poskusov šteje pravi IP odjemalca.
+app.set('trust proxy', 1);
+
+// Trajanje seje: 2 uri nedejavnosti; rolling podaljša sejo ob vsaki zahtevi.
+const TRAJANJE_SEJE_MS = 2 * 60 * 60 * 1000;
+
+// Omejitev prijave in registracije proti ugibanju gesel.
+const omejitevPrijave = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    res.status(429).json({
+      napaka: 'Preveč poskusov. Poskusite znova čez nekaj minut.'
+    });
+  }
+});
 
 let database;
 let client;
@@ -158,6 +176,32 @@ const upload = multer({
     cb(null, true);
   }
 });
+
+// Začetni bajti dovoljenih datotek; končnica in MIME sama nista dovolj.
+function tipIzBajtov(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 3) return null;
+  if (buf.length >= 5 && buf.subarray(0, 5).equals(Buffer.from('%PDF-'))) return 'pdf';
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
+    buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
+  ) return 'png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  return null;
+}
+
+// E-pošta, geslo (8–128) in uporabniško ime (3–30, črke, številke, _ in -).
+function napakaRegistracije(username, email, geslo) {
+  if (!/^[A-Za-z0-9_-]{3,30}$/.test(username)) {
+    return 'Uporabniško ime mora imeti 3–30 znakov (črke, številke, _ ali -)';
+  }
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return 'Vnesite veljaven e-poštni naslov';
+  }
+  if (geslo.length < 8) return 'Geslo mora imeti vsaj 8 znakov';
+  if (geslo.length > 128) return 'Geslo je predolgo (največ 128 znakov)';
+  return null;
+}
 
 // Zapiše prejeto datoteko v GridFS in vrne njen id ter ime.
 function shraniDatoteko(datoteka) {
@@ -504,17 +548,20 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
       resave: false,
       saveUninitialized: false,
+      rolling: true,
 
       store: MongoStore.create({
         client,
-        dbName: 'StudyShare'
+        dbName: 'StudyShare',
+        // TTL v sekundah; usklajen s cookie.maxAge.
+        ttl: TRAJANJE_SEJE_MS / 1000
       }),
 
       cookie: {
         httpOnly: true,
         sameSite: 'lax',
         secure: process.env.NODE_ENV === 'production',
-        maxAge: 1000 * 60 * 60 * 24 * 7
+        maxAge: TRAJANJE_SEJE_MS
       }
     });
 
@@ -575,16 +622,15 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     // REGISTRACIJA
     // ==========================================
 
-    app.post('/api/register', async (req, res) => {
+    app.post('/api/register', omejitevPrijave, async (req, res) => {
       try {
         const username = (req.body.username || '').trim();
         const email = (req.body.email || '').trim().toLowerCase();
         const geslo = req.body.password || '';
+        const napaka = napakaRegistracije(username, email, geslo);
 
-        if (!username || !email || geslo.length < 6) {
-          return res.status(400).json({
-            napaka: 'Vnesite uporabniško ime, e-pošto in geslo (vsaj 6 znakov)'
-          });
+        if (napaka) {
+          return res.status(400).json({ napaka });
         }
 
         const passwordHash = await bcrypt.hash(geslo, 10);
@@ -626,7 +672,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     // PRIJAVA
     // ==========================================
 
-    app.post('/api/login', async (req, res) => {
+    app.post('/api/login', omejitevPrijave, async (req, res) => {
       try {
         const email = (req.body.email || '').trim().toLowerCase();
 
@@ -1011,6 +1057,18 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           if (!uporabnik) {
             return res.status(401).json({
               napaka: 'Uporabnik ne obstaja.'
+            });
+          }
+
+          // Končnica mora ustrezati dejanskim začetnim bajtom datoteke.
+          const koncnica = path.extname(req.file.originalname).toLowerCase();
+          const pricakovan = (koncnica === '.jpg' || koncnica === '.jpeg')
+            ? 'jpg'
+            : koncnica.slice(1);
+
+          if (tipIzBajtov(req.file.buffer) !== pricakovan) {
+            return res.status(400).json({
+              napaka: 'Datoteka ni veljaven PDF, JPG ali PNG.'
             });
           }
 

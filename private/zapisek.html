@@ -305,7 +305,10 @@
       location.href = '/';
     });
 
-    fetch('/api/me').then(r => r.ok ? r.json() : null).then(u => {
+    fetch('/api/me').then(r => {
+      if (r.status === 401) { location.href = '/'; return null; }
+      return r.ok ? r.json() : null;
+    }).then(u => {
       if (!u) return;
       const ime = (typeof u.name === 'string' && u.name.trim()) ? u.name.trim() : u.username;
       el('ime').textContent = ime;

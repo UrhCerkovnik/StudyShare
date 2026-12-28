@@ -314,6 +314,7 @@
       pokaziSporocilo('Nalaganje ...');
       try {
         const r = await fetch('/api/gradivo', { method: 'POST', body: new FormData(obrazec) });
+        if (r.status === 401) { window.location.href = '/'; return; }
         const podatki = await r.json();
         if (!r.ok) {
           pokaziSporocilo(podatki.napaka || 'Nalaganje ni uspelo.', 'napaka');
