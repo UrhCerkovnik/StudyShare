@@ -1,10 +1,8 @@
 
-const http = require('http');
 const path = require('path');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
 const express = require('express');
-const { Server } = require('socket.io');
 const { MongoClient, ObjectId, GridFSBucket } = require('mongodb');
 const session = require('express-session');
 const { MongoStore } = require('connect-mongo');
@@ -23,8 +21,6 @@ const podatkiSol = {
 };
 
 const app = express();
-const server = http.createServer(app);
-const io = new Server(server);
 // Render nastavi PORT; lokalno ostane 3000. Vezava na vsa vmesnika.
 const port = process.env.PORT || 3000;
 app.disable('x-powered-by');
@@ -736,8 +732,6 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
     app.use(sessionMiddleware);
 
-    io.engine.use(sessionMiddleware);
-
     // Stisne HTML, CSS, JS in JSON; slike in PDF ostanejo nespremenjeni.
     app.use(compression());
 
@@ -861,7 +855,6 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           passwordHash,
           bio: '',
           following: [],
-          favorites: [],
           saved: [], // id-ji shranjenih zapiskov
           createdAt: new Date()
         });
@@ -1325,15 +1318,6 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
       naloziDatoteko,
       async (req, res) => {
 
-        console.log('--- PREJEM DATOTEKE ---');
-        console.log('REQ.BODY:', req.body);
-        console.log('REQ.FILE:', req.file && {
-          originalname: req.file.originalname,
-          mimetype: req.file.mimetype,
-          size: req.file.size
-        });
-        console.log('Uporabnik:', req.session.userId);
-
         let shranjena;
         let vnos;
 
@@ -1393,16 +1377,13 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
               .slice(0, -1)
               .join('.'),
 
-            fileName: shranjena.ime,
             gridFsId: shranjena.id,
 
             fileType: shranjena.koncnica.slice(1),
 
             report: [],
-            ratings: [],
             avgRating: 0.0,
             ratingCount: 0,
-            comments: [],
 
             uploadDate: new Date()
           };
@@ -1428,8 +1409,6 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           } catch (e) {
             console.error('Obvestil sledilcem ni bilo mogoče poslati:', e);
           }
-
-          console.log('Gradivo uspešno shranjeno.');
 
           res.json({ ok: true });
 
@@ -2165,30 +2144,6 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     });
 
     // ==========================================
-    // SOCKET.IO
-    // ==========================================
-
-    io.use((socket, next) => {
-      if (!socket.request.session?.userId) {
-        return next(new Error('Potrebna je prijava'));
-      }
-
-      next();
-    });
-
-    io.on('connection', (socket) => {
-      const userId = socket.request.session.userId;
-
-      console.log('Povezan uporabnik:', userId);
-
-      // Tu notri grejo socket sprejemi.
-
-      socket.on('disconnect', () => {
-        console.log('Odklopljen uporabnik:', userId);
-      });
-    });
-
-    // ==========================================
     // ZAGON
     // ==========================================
 
@@ -2213,7 +2168,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
       posljiNapakoHtml(res, koda === 404 ? 404 : 500);
     });
 
-    server.listen(port, '0.0.0.0', () => {
+    app.listen(port, '0.0.0.0', () => {
       console.log(
         `Server is listening on HTTP port ${port}`
       );
