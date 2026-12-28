@@ -1671,7 +1671,7 @@ body.domov .vsebina {
   color: var(--besedilo-bled);
 }
 
-/* Pravne strani: zasebnost in pogoji */
+/* Pravne strani: zasebnost, pogoji, smernice in pomoč */
 .vsebina.pravno {
   align-items: stretch;
   justify-content: flex-start;
@@ -1684,6 +1684,18 @@ body.domov .vsebina {
 .pravno p, .pravno li { color: var(--besedilo); }
 .pravno ul { margin: 0; padding-left: 1.2em; }
 .pravno a { color: var(--zlata-temna); }
+
+/* Harmonika na strani Pomoč; odpre se brez JavaScripta */
+.pravno details {
+  border-bottom: 1px solid var(--rob);
+  padding: 4px 0;
+}
+.pravno summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 0;
+}
+.pravno details p { margin: 0 0 10px; }
 
 /* Telefon ~375 px: glava, kartice, gumbi, obrazci in okna ostanejo v širini zaslona */
 @media (max-width: 400px) {
