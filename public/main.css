@@ -588,6 +588,9 @@ input {
   gap: 6px;
 }
 
+/* display:flex povozi atribut hidden; skrita polja kaskade ostanejo skrita */
+.polje[hidden] { display: none; }
+
 .polje-oznaka {
   font-size: 13px;
   font-weight: 600;
@@ -1272,6 +1275,7 @@ input.komentar-vnos::placeholder { color: #6E655E; }
 .komentar-telo { flex: 1; min-width: 0; }
 .komentar-glava { margin: 0; font-size: 14px; }
 .komentar-glava time { margin-left: 8px; color: #6E655E; font-size: 13px; font-weight: 400; }
+.komentar-urejeno { margin-left: 6px; color: #6E655E; font-size: 12px; font-weight: 400; }
 .komentar-besedilo { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .komentar-dejanja { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
 
@@ -1357,7 +1361,7 @@ button.gumb:disabled.gumb-miruje { opacity: 1; cursor: not-allowed; }
 
 /* Gumbi ocene ob Shrani; ovitek drži namig lastnika */
 .ocena-vrstica { flex-wrap: wrap; }
-.ocena-dejanja { display: flex; gap: 6px; margin-left: auto; }
+.ocena-dejanja { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .ocena-dejanja .gumb { padding: 8px 10px; }
 .oceni-ovoj { display: inline-flex; }
 .oceni-ovoj button:disabled { pointer-events: none; }

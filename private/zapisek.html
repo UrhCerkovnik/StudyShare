@@ -106,7 +106,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
               <span id="shraniBesedilo">Shrani</span>
             </button>
-            <!-- Izbriši vidi samo avtor zapiska -->
+            <!-- Uredi in Izbriši vidi samo avtor zapiska -->
+            <button type="button" class="gumb gumb-obroba" id="urediGumb" hidden>Uredi</button>
             <button type="button" class="gumb gumb-obroba" id="izbrisiGumb" hidden>Izbriši</button>
           </div>
         </div>
@@ -129,6 +130,53 @@
       </aside>
     </div>
   </main>
+
+  <!-- Okno za urejanje naslova, opisa in filtrov; samo avtor -->
+  <dialog class="nalaganje" id="urediOkno" aria-labelledby="urediNaslovOkna">
+    <form class="nalaganje-obrazec" id="urediObrazec">
+      <div class="nalaganje-glava">
+        <h2 id="urediNaslovOkna">Uredi zapisek</h2>
+        <button type="button" class="zapri-gumb" id="zapriUredi" aria-label="Zapri">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <label class="polje uredi-polje">
+        <span class="polje-oznaka">Naslov</span>
+        <input id="urediNaslov" name="naslov" maxlength="200" required>
+      </label>
+      <label class="polje uredi-polje">
+        <span class="polje-oznaka">Opis</span>
+        <input id="urediOpis" name="opis" maxlength="200" placeholder="Neobvezno">
+      </label>
+      <label class="polje">
+        <span class="polje-oznaka">Stopnja</span>
+        <select name="stopnja" id="uStopnja" required>
+          <option value="">Izberite</option>
+        </select>
+      </label>
+      <label class="polje" hidden>
+        <span class="polje-oznaka">Fakulteta</span>
+        <select name="fakulteta" id="uFakulteta"></select>
+      </label>
+      <label class="polje" hidden>
+        <span class="polje-oznaka">Smer</span>
+        <select name="smer" id="uSmer"></select>
+      </label>
+      <label class="polje" hidden>
+        <span class="polje-oznaka">Letnik / Razred</span>
+        <select name="letnik" id="uLetnik"></select>
+      </label>
+      <label class="polje" hidden>
+        <span class="polje-oznaka">Predmet</span>
+        <select name="predmet" id="uPredmet"></select>
+      </label>
+      <p class="sporocilo sporocilo-napaka" id="urediNapaka" role="status"></p>
+      <div class="nalaganje-dejanja">
+        <button type="button" class="gumb-besedilo" id="prekliciUredi">Prekliči</button>
+        <button type="submit" class="gumb gumb-glavni">Shrani</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Okno za oceno in za seznam mnenj; zapre se z X, Esc ali klikom zunaj -->
   <dialog class="nalaganje" id="ocenaOkno" aria-labelledby="ocenaNaslov">
@@ -169,8 +217,14 @@
   </footer>
 
   <script src="/mnozina.js"></script>
+  <script src="/izobrazevanje.js"></script>
   <script>
     const el = (id) => document.getElementById(id);
+    // Kaskada filtrov v oknu za urejanje; napolni se ob prvem odprtju
+    let kaskadaUredi = null;
+    const idjiUredi = {
+      stopnja: 'uStopnja', fakulteta: 'uFakulteta', smer: 'uSmer', letnik: 'uLetnik', predmet: 'uPredmet'
+    };
     // userId -> zvezdice avtorja na tem zapisku
     let oceneAvtorjev = {};
 
@@ -246,10 +300,12 @@
       nastaviShrani(!!pod.shranjeno);
       el('shraniGumb').disabled = false;
       nastaviSledi(!!pod.sledim);
-      // Gumb za brisanje samo na lastnem zapisku
+      // Gumba za urejanje in brisanje samo na lastnem zapisku
+      el('urediGumb').hidden = !pod.svoj;
       el('izbrisiGumb').hidden = !pod.svoj;
 
       const oznake = el('oznake');
+      oznake.replaceChildren();
       (pod.tema || '').split('·').map(s => s.trim()).filter(Boolean).forEach(t => {
         const s = document.createElement('span');
         s.className = 'snov-oznaka';
@@ -376,12 +432,12 @@
       av.textContent = zacetnice(k.avtor);
       telo.className = 'komentar-telo';
       glava.className = 'komentar-glava';
-      ime.textContent = k.avtor || 'Neznan';
+      ime.textContent = k.izbrisan ? '[izbrisano]' : (k.avtor || 'Neznan');
       cas.dateTime = k.datum || '';
       cas.textContent = datumSi(k.datum);
       glava.append(ime);
-      //Zvezdice avtorjeve ocene tega zapiska; brez ocene ni nič
-      const n = oceneAvtorjev[k.avtorId] | 0;
+      //Zvezdice avtorjeve ocene tega zapiska; brez ocene in pri izbrisanem ni nič
+      const n = k.izbrisan ? 0 : (oceneAvtorjev[k.avtorId] | 0);
       if (n >= 1 && n <= 5) {
         const zvezd = document.createElement('span');
         const prazne = document.createElement('span');
@@ -392,6 +448,13 @@
         glava.append(zvezd, prazne);
       }
       glava.append(cas);
+      // Po urejanju majhen napis ob datumu
+      if (k.urejeno) {
+        const ozn = document.createElement('span');
+        ozn.className = 'komentar-urejeno';
+        ozn.textContent = '(urejeno)';
+        glava.append(ozn);
+      }
       bes.className = 'komentar-besedilo';
       bes.textContent = k.besedilo;
       dejanja.className = 'komentar-dejanja';
@@ -417,7 +480,42 @@
       });
       obrazec.addEventListener('submit', (e) => posljiKomentar(e, k.id));
       dejanja.append(gumbGlasu(k, 'vsec', 'Všeč'), gumbGlasu(k, 'nevsec', 'Ni všeč'), odgovori);
-      telo.append(glava, bes, dejanja, obrazec);
+      // Uredi in obrazec samo avtorju komentarja
+      if (k.svoj) {
+        const uredi = document.createElement('button');
+        const uObrazec = document.createElement('form');
+        const uVnos = document.createElement('input');
+        const uPoslji = document.createElement('button');
+        uredi.type = 'button';
+        uredi.className = 'gumb-besedilo';
+        uredi.textContent = 'Uredi';
+        uObrazec.className = 'komentar-vrstica';
+        uObrazec.hidden = true;
+        uVnos.className = 'komentar-vnos';
+        uVnos.name = 'besedilo';
+        uVnos.maxLength = 2000;
+        uVnos.value = k.besedilo;
+        uVnos.setAttribute('aria-label', 'Uredi komentar');
+        uVnos.required = true;
+        uPoslji.type = 'submit';
+        uPoslji.className = 'gumb gumb-glavni';
+        uPoslji.textContent = 'Shrani';
+        uObrazec.append(uVnos, uPoslji);
+        uredi.addEventListener('click', () => {
+          uObrazec.hidden = !uObrazec.hidden;
+          if (!uObrazec.hidden) uVnos.focus();
+        });
+        uObrazec.addEventListener('submit', (e) => urediKomentar(e, k.id));
+        const brisi = document.createElement('button');
+        brisi.type = 'button';
+        brisi.className = 'gumb-besedilo';
+        brisi.textContent = 'Izbriši';
+        brisi.addEventListener('click', () => izbrisiKomentar(k.id));
+        dejanja.append(uredi, brisi);
+        telo.append(glava, bes, dejanja, obrazec, uObrazec);
+      } else {
+        telo.append(glava, bes, dejanja, obrazec);
+      }
       clanek.append(av, telo);
       nit.append(clanek);
 
@@ -489,6 +587,42 @@
 
       e.target.reset();
       if (e.target !== el('obrazec')) e.target.hidden = true;
+      naloziKomentarje();
+    }
+
+    //Shrani novo besedilo lastnega komentarja; prazno zavrne že odjemalec
+    async function urediKomentar(e, komentarId) {
+      e.preventDefault();
+      const besedilo = e.target.besedilo.value.trim();
+
+      if (!besedilo) { napakaKomentarja('Komentar ne sme biti prazen'); return; }
+
+      napakaKomentarja('');
+      const r = await fetch('/api/komentarji/' + encodeURIComponent(komentarId) + '/uredi', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ besedilo })
+      });
+      const pod = await r.json().catch(() => ({}));
+
+      if (r.status === 401) { location.href = '/'; return; }
+      if (!r.ok) { napakaKomentarja(pod.napaka || 'Komentarja ni mogoče shraniti'); return; }
+
+      naloziKomentarje();
+    }
+
+    //Potrditev, nato brisanje lastnega komentarja; drevo se znova nariše
+    async function izbrisiKomentar(komentarId) {
+      if (!confirm('Ali res želite izbrisati ta komentar?')) return;
+      napakaKomentarja('');
+      const r = await fetch('/api/komentarji/' + encodeURIComponent(komentarId) + '/izbrisi', {
+        method: 'POST'
+      });
+      const pod = await r.json().catch(() => ({}));
+
+      if (r.status === 401) { location.href = '/'; return; }
+      if (!r.ok) { napakaKomentarja(pod.napaka || 'Komentarja ni mogoče izbrisati'); return; }
+
       naloziKomentarje();
     }
 
@@ -659,6 +793,66 @@
       } catch {
         alert('Povezava s strežnikom ni uspela.');
         gumb.disabled = false;
+      }
+    });
+    //Odpre obrazec z naslovom, opisom in trenutno verigo izobraževanja
+    async function odpriUredi() {
+      if (!zapisek?.svoj) return;
+      el('urediNaslov').value = zapisek.naslov || '';
+      el('urediOpis').value = zapisek.snov || '';
+      el('urediNapaka').textContent = '';
+      try {
+        if (!kaskadaUredi) {
+          const podatki = await Izobrazevanje.nalozi();
+          kaskadaUredi = Izobrazevanje.povezi(podatki, idjiUredi, { obvezno: true });
+        }
+        kaskadaUredi.nastavi({
+          stopnja: zapisek.stopnja || '',
+          fakulteta: zapisek.fakulteta || '',
+          smer: zapisek.smer || '',
+          letnik: zapisek.letnik ? String(zapisek.letnik) : '',
+          predmet: zapisek.predmet || ''
+        });
+        el('urediOkno').showModal();
+      } catch {
+        el('stanje').hidden = false;
+        el('stanje').textContent = 'Seznama izobraževanja ni mogoče naložiti.';
+      }
+    }
+
+    el('urediGumb').addEventListener('click', odpriUredi);
+    el('zapriUredi').addEventListener('click', () => el('urediOkno').close());
+    el('prekliciUredi').addEventListener('click', () => el('urediOkno').close());
+    el('urediOkno').addEventListener('click', (e) => {
+      if (e.target === el('urediOkno')) el('urediOkno').close();
+    });
+    //Shrani metapodatke; datoteke obrazec ne pošilja
+    el('urediObrazec').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!zapisek?.svoj) return;
+      const v = kaskadaUredi ? kaskadaUredi.preberi() : {};
+      el('urediNapaka').textContent = '';
+      try {
+        const r = await fetch('/api/zapiski/' + encodeURIComponent(id) + '/uredi', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            naslov: el('urediNaslov').value,
+            opis: el('urediOpis').value,
+            ...v
+          })
+        });
+        const odg = await r.json().catch(() => ({}));
+        if (r.status === 401) { location.href = '/'; return; }
+        if (!r.ok) {
+          el('urediNapaka').textContent = odg.napaka || 'Zapiska ni mogoče shraniti';
+          return;
+        }
+        el('urediOkno').close();
+        // Ponovno naloži stran, da se osvežijo naslov, drobtine in oznake
+        location.reload();
+      } catch {
+        el('urediNapaka').textContent = 'Povezava s strežnikom ni uspela.';
       }
     });
     el('oceniGumb').addEventListener('click', odpriOceno);

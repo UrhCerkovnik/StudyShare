@@ -460,17 +460,22 @@ const DOLZINA_KOMENTARJA = 2000;
 function zapisKomentarja(k, imena, jaz) {
   const vsec = (k.likes || []).map(x => x.toString());
   const nevsec = (k.dislikes || []).map(x => x.toString());
+  const izbrisan = !!k.izbrisan;
 
   return {
     id: k._id.toString(),
     nadrejeno: k.parentId ? k.parentId.toString() : null,
-    avtorId: String(k.authorId), // ključ v mapi ocen ob komentarjih
-    avtor: imena.get(String(k.authorId)) || '',
-    besedilo: k.text || '',
+    // Izbrisan komentar z odgovori skrije avtorja
+    avtorId: izbrisan ? '' : String(k.authorId), // ključ v mapi ocen ob komentarjih
+    avtor: izbrisan ? '' : (imena.get(String(k.authorId)) || ''),
+    besedilo: izbrisan ? '[izbrisano]' : (k.text || ''),
     datum: k.createdAt || null,
     vsec: vsec.length,
     nevsec: nevsec.length,
-    moj: vsec.includes(jaz) ? 'vsec' : nevsec.includes(jaz) ? 'nevsec' : null
+    moj: vsec.includes(jaz) ? 'vsec' : nevsec.includes(jaz) ? 'nevsec' : null,
+    svoj: !izbrisan && String(k.authorId) === jaz, // gumbi Uredi/Izbriši samo avtorju
+    urejeno: !izbrisan && !!k.editedAt,
+    izbrisan
   };
 }
 
@@ -1308,7 +1313,67 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         kartica.avtorId = String(m.userId);
         kartica.sledim = (jaz?.following || []).some(x => String(x) === String(m.userId));
         kartica.moja = moja ? { zvezdice: moja.stars, besedilo: moja.text } : null;
+        // Surova veriga za obrazec urejanja; kartica sama je ne potrebuje
+        kartica.stopnja = m.stopnja || '';
+        kartica.fakulteta = m.fakulteta || '';
+        kartica.smer = m.smer || '';
+        kartica.letnik = m.letnik || '';
         res.json(kartica);
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Uredi naslov, opis in verigo izobraževanja; datoteka ostane
+    app.post('/api/zapiski/:id/uredi', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
+        const mid = new ObjectId(req.params.id);
+        const m = await database.collection('Materials').findOne(
+          { _id: mid },
+          { projection: { userId: 1 } }
+        );
+
+        if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        // Urejanje je dovoljeno samo avtorju
+        if (String(m.userId) !== String(uid)) {
+          return res.status(403).json({ napaka: 'Zapisek lahko ureja samo avtor' });
+        }
+
+        const naslov = String(req.body.naslov || '').trim();
+        const opis = String(req.body.opis || '').trim();
+        const izbira = solstvo.preveri(podatkiSol, req.body);
+
+        if (!naslov || naslov.length > 200) {
+          return res.status(400).json({ napaka: 'Vnesite naslov (največ 200 znakov)' });
+        }
+        if (opis.length > 200) {
+          return res.status(400).json({ napaka: 'Opis je predolg (največ 200 znakov)' });
+        }
+        if (izbira.napaka) return res.status(400).json({ napaka: izbira.napaka });
+
+        await database.collection('Materials').updateOne(
+          { _id: mid },
+          { $set: {
+            originalName: naslov,
+            topic: opis,
+            stopnja: izbira.stopnja,
+            fakulteta: izbira.fakulteta,
+            smer: izbira.smer,
+            letnik: izbira.letnik,
+            predmet: izbira.predmet,
+            subject: izbira.predmet
+          } }
+        );
+
+        res.json({ ok: true });
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });
@@ -1552,6 +1617,84 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           imena,
           uid.toString()
         ));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Uredi besedilo lastnega komentarja ali odgovora; prazno ni dovoljeno
+    app.post('/api/komentarji/:id/uredi', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+        const besedilo = String(req.body.besedilo || '').trim();
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+        }
+        if (!besedilo) return res.status(400).json({ napaka: 'Komentar ne sme biti prazen' });
+        if (besedilo.length > DOLZINA_KOMENTARJA) {
+          return res.status(400).json({ napaka: 'Komentar je predolg (največ 2000 znakov)' });
+        }
+
+        const col = database.collection('Comments');
+        const k = await col.findOne({ _id: new ObjectId(req.params.id) });
+
+        if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+        if (k.izbrisan) return res.status(400).json({ napaka: 'Izbrisanega komentarja ni mogoče urejati' });
+        // Urejanje je dovoljeno samo avtorju
+        if (String(k.authorId) !== String(uid)) {
+          return res.status(403).json({ napaka: 'Komentar lahko ureja samo avtor' });
+        }
+
+        const nov = await col.findOneAndUpdate(
+          { _id: k._id },
+          { $set: { text: besedilo, editedAt: new Date() } },
+          { returnDocument: 'after' }
+        );
+        const imena = await imenaAvtorjev([{ userId: nov.authorId }]);
+
+        res.json(zapisKomentarja(nov, imena, uid.toString()));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Izbriše lastni komentar; z odgovori ostane kot [izbrisano], sicer izgine
+    app.post('/api/komentarji/:id/izbrisi', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+        }
+
+        const col = database.collection('Comments');
+        const k = await col.findOne({ _id: new ObjectId(req.params.id) });
+
+        if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+        // Brisanje je dovoljeno samo avtorju
+        if (String(k.authorId) !== String(uid)) {
+          return res.status(403).json({ napaka: 'Komentar lahko izbriše samo avtor' });
+        }
+        if (k.izbrisan) return res.json({ ok: true, izbrisan: true });
+
+        const otrok = await col.findOne({ parentId: k._id }, { projection: { _id: 1 } });
+
+        // Odgovori ostanejo v drevesu, zato starša samo označimo
+        if (otrok) {
+          await col.updateOne(
+            { _id: k._id },
+            { $set: { text: '[izbrisano]', izbrisan: true } }
+          );
+          return res.json({ ok: true, izbrisan: true });
+        }
+
+        await col.deleteOne({ _id: k._id });
+        res.json({ ok: true, izbrisan: false });
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });
