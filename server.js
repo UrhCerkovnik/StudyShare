@@ -546,6 +546,15 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
       );
     });
 
+    // Pravne strani so javne, tudi pred prijavo
+    app.get('/zasebnost', (req, res) => {
+      res.sendFile(path.join(__dirname, 'public', 'zasebnost.html'));
+    });
+
+    app.get('/pogoji', (req, res) => {
+      res.sendFile(path.join(__dirname, 'public', 'pogoji.html'));
+    });
+
     app.get('/main', zahtevajStran, (req, res) => {
       res.sendFile(
         path.join(__dirname, 'private', 'main.html')
@@ -584,6 +593,13 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         if (!username || !email || geslo.length < 6) {
           return res.status(400).json({
             napaka: 'Vnesite uporabniško ime, e-pošto in geslo (vsaj 6 znakov)'
+          });
+        }
+
+        // Soglasje s pogoji in zasebnostjo je obvezno
+        if (req.body.pogoji !== true && req.body.pogoji !== 'true' && req.body.pogoji !== 'on') {
+          return res.status(400).json({
+            napaka: 'Za registracijo se strinjajte s pogoji uporabe in politiko zasebnosti'
           });
         }
 
