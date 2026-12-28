@@ -415,19 +415,22 @@ const DOLZINA_KOMENTARJA = 2000;
 function zapisKomentarja(k, imena, jaz) {
   const vsec = (k.likes || []).map(x => x.toString());
   const nevsec = (k.dislikes || []).map(x => x.toString());
+  const izbrisan = !!k.izbrisan;
 
   return {
     id: k._id.toString(),
     nadrejeno: k.parentId ? k.parentId.toString() : null,
-    avtorId: String(k.authorId), // ključ v mapi ocen ob komentarjih
-    avtor: imena.get(String(k.authorId)) || '',
-    besedilo: k.text || '',
+    // Izbrisan komentar z odgovori skrije avtorja
+    avtorId: izbrisan ? '' : String(k.authorId), // ključ v mapi ocen ob komentarjih
+    avtor: izbrisan ? '' : (imena.get(String(k.authorId)) || ''),
+    besedilo: izbrisan ? '[izbrisano]' : (k.text || ''),
     datum: k.createdAt || null,
     vsec: vsec.length,
     nevsec: nevsec.length,
     moj: vsec.includes(jaz) ? 'vsec' : nevsec.includes(jaz) ? 'nevsec' : null,
-    svoj: String(k.authorId) === jaz, // gumbi Uredi samo avtorju
-    urejeno: !!k.editedAt
+    svoj: !izbrisan && String(k.authorId) === jaz, // gumbi Uredi/Izbriši samo avtorju
+    urejeno: !izbrisan && !!k.editedAt,
+    izbrisan
   };
 }
 
@@ -1516,6 +1519,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         const k = await col.findOne({ _id: new ObjectId(req.params.id) });
 
         if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+        if (k.izbrisan) return res.status(400).json({ napaka: 'Izbrisanega komentarja ni mogoče urejati' });
         // Urejanje je dovoljeno samo avtorju
         if (String(k.authorId) !== String(uid)) {
           return res.status(403).json({ napaka: 'Komentar lahko ureja samo avtor' });
@@ -1529,6 +1533,45 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         const imena = await imenaAvtorjev([{ userId: nov.authorId }]);
 
         res.json(zapisKomentarja(nov, imena, uid.toString()));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Izbriše lastni komentar; z odgovori ostane kot [izbrisano], sicer izgine
+    app.post('/api/komentarji/:id/izbrisi', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+        }
+
+        const col = database.collection('Comments');
+        const k = await col.findOne({ _id: new ObjectId(req.params.id) });
+
+        if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+        // Brisanje je dovoljeno samo avtorju
+        if (String(k.authorId) !== String(uid)) {
+          return res.status(403).json({ napaka: 'Komentar lahko izbriše samo avtor' });
+        }
+        if (k.izbrisan) return res.json({ ok: true, izbrisan: true });
+
+        const otrok = await col.findOne({ parentId: k._id }, { projection: { _id: 1 } });
+
+        // Odgovori ostanejo v drevesu, zato starša samo označimo
+        if (otrok) {
+          await col.updateOne(
+            { _id: k._id },
+            { $set: { text: '[izbrisano]', izbrisan: true } }
+          );
+          return res.json({ ok: true, izbrisan: true });
+        }
+
+        await col.deleteOne({ _id: k._id });
+        res.json({ ok: true, izbrisan: false });
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });

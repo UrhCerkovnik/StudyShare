@@ -424,12 +424,12 @@
       av.textContent = zacetnice(k.avtor);
       telo.className = 'komentar-telo';
       glava.className = 'komentar-glava';
-      ime.textContent = k.avtor || 'Neznan';
+      ime.textContent = k.izbrisan ? '[izbrisano]' : (k.avtor || 'Neznan');
       cas.dateTime = k.datum || '';
       cas.textContent = datumSi(k.datum);
       glava.append(ime);
-      //Zvezdice avtorjeve ocene tega zapiska; brez ocene ni nič
-      const n = oceneAvtorjev[k.avtorId] | 0;
+      //Zvezdice avtorjeve ocene tega zapiska; brez ocene in pri izbrisanem ni nič
+      const n = k.izbrisan ? 0 : (oceneAvtorjev[k.avtorId] | 0);
       if (n >= 1 && n <= 5) {
         const zvezd = document.createElement('span');
         const prazne = document.createElement('span');
@@ -498,7 +498,12 @@
           if (!uObrazec.hidden) uVnos.focus();
         });
         uObrazec.addEventListener('submit', (e) => urediKomentar(e, k.id));
-        dejanja.append(uredi);
+        const brisi = document.createElement('button');
+        brisi.type = 'button';
+        brisi.className = 'gumb-besedilo';
+        brisi.textContent = 'Izbriši';
+        brisi.addEventListener('click', () => izbrisiKomentar(k.id));
+        dejanja.append(uredi, brisi);
         telo.append(glava, bes, dejanja, obrazec, uObrazec);
       } else {
         telo.append(glava, bes, dejanja, obrazec);
@@ -594,6 +599,21 @@
 
       if (r.status === 401) { location.href = '/'; return; }
       if (!r.ok) { napakaKomentarja(pod.napaka || 'Komentarja ni mogoče shraniti'); return; }
+
+      naloziKomentarje();
+    }
+
+    //Potrditev, nato brisanje lastnega komentarja; drevo se znova nariše
+    async function izbrisiKomentar(komentarId) {
+      if (!confirm('Ali res želite izbrisati ta komentar?')) return;
+      napakaKomentarja('');
+      const r = await fetch('/api/komentarji/' + encodeURIComponent(komentarId) + '/izbrisi', {
+        method: 'POST'
+      });
+      const pod = await r.json().catch(() => ({}));
+
+      if (r.status === 401) { location.href = '/'; return; }
+      if (!r.ok) { napakaKomentarja(pod.napaka || 'Komentarja ni mogoče izbrisati'); return; }
 
       naloziKomentarje();
     }
