@@ -559,6 +559,27 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
       );
     });
 
+    //Javni profil kateregakoli uporabnika; neznano ime vrne 404
+    app.get('/uporabnik/:username', zahtevajStran, async (req, res) => {
+      try {
+        const u = await database.collection('Users').findOne(
+          { username: req.params.username },
+          { projection: { _id: 1 } }
+        );
+
+        if (!u) {
+          return res.status(404).sendFile(
+            path.join(__dirname, 'private', 'uporabnik.html')
+          );
+        }
+
+        res.sendFile(path.join(__dirname, 'private', 'uporabnik.html'));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
     //Brskanje po zapiskih, samo za prijavljene
     app.get('/zapiski', zahtevajStran, (req, res) => {
       res.sendFile(path.join(__dirname, 'private', 'zapiski.html'));
@@ -810,6 +831,54 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         if (!r.matchedCount) return res.status(401).json({ napaka: 'Uporabnik ne obstaja' });
 
         res.json({ ok: true });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Javni podatki profila: brez e-pošte, gesla in ostalih zasebnih polj
+    app.get('/api/uporabniki/:username', zahtevajPrijavo, async (req, res) => {
+      try {
+        const jaz = idSeje(req);
+
+        if (!jaz) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+
+        const u = await database.collection('Users').findOne(
+          { username: req.params.username },
+          { projection: { username: 1, name: 1, bio: 1, following: 1 } }
+        );
+
+        if (!u) return res.status(404).json({ napaka: 'Uporabnik ne obstaja' });
+
+        const pogoj = { userId: u._id };
+        const col = database.collection('Materials');
+        const projekcija = {
+          originalName: 1, subject: 1, topic: 1, program: 1, year: 1, fileType: 1,
+          faculty: 1, stopnja: 1, fakulteta: 1, smer: 1, letnik: 1, predmet: 1
+        };
+        const [stevilo, zapiski, stSledilcev, jazU] = await Promise.all([
+          col.countDocuments(pogoj),
+          col.find(pogoj, { projection: projekcija }).sort({ uploadDate: -1 }).limit(60).toArray(),
+          // Sledilci so uporabniki, ki imajo tega v polju following
+          database.collection('Users').countDocuments({ following: u._id }),
+          database.collection('Users').findOne({ _id: jaz }, { projection: { following: 1 } })
+        ]);
+        const ocene = await ocenaZapiska(zapiski.map(m => m._id));
+        const following = Array.isArray(u.following) ? u.following : [];
+
+        res.json({
+          id: u._id.toString(),
+          username: u.username,
+          ime: imeAvtorja(u),
+          bio: typeof u.bio === 'string' ? u.bio : '',
+          sledilci: stSledilcev,
+          sledi: following.filter(x => ObjectId.isValid(String(x))).length,
+          stevilo,
+          zapiski: zapiski.map(m => karticaProfila(m, ocene.get(String(m._id)))),
+          svoj: String(u._id) === String(jaz),
+          sledim: (jazU?.following || []).some(x => String(x) === String(u._id))
+        });
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });

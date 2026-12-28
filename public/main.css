@@ -808,6 +808,12 @@ body.profil .vsebina {
   max-width: 460px;
 }
 
+/* Naslov seznama zapiskov na javnem profilu */
+.javni-naslov {
+  margin: 22px 0 12px;
+  font-size: 18px;
+}
+
 .profil-desno {
   display: flex;
   align-items: center;
