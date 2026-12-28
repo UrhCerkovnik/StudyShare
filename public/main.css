@@ -1681,3 +1681,73 @@ body.domov .vsebina {
 .pravno p, .pravno li { color: var(--besedilo); }
 .pravno ul { margin: 0; padding-left: 1.2em; }
 .pravno a { color: var(--zlata-temna); }
+
+/* Telefon ~375 px: glava, kartice, gumbi, obrazci in okna ostanejo v širini zaslona */
+@media (max-width: 400px) {
+  .glava {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .glava-desno {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .gumb {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+
+  .gumb-besedilo {
+    white-space: normal;
+  }
+
+  body.profil .vsebina,
+  body.domov .vsebina {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .nalaganje {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+  }
+
+  .nalaganje-obrazec {
+    padding: 16px;
+  }
+
+  .strani,
+  .strani-gumbi:not([hidden]) {
+    flex-wrap: wrap;
+  }
+
+  .komentar-vrstica .gumb {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .ocena-dejanja {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .ocena-dejanja .gumb {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .avtor-blok {
+    flex-wrap: wrap;
+  }
+
+  .drobtine {
+    flex-wrap: wrap;
+  }
+}

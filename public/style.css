@@ -205,3 +205,23 @@ body {
   font-size: 0.88rem;
   color: #6e5f5b;
 }
+
+/* Ožji zaslon: kartica prijave in polja ostanejo znotraj 375 px */
+@media (max-width: 400px) {
+  .main-container {
+    padding: 20px 12px;
+  }
+
+  .brand-title {
+    font-size: 1.6rem;
+    padding: 20px 16px 12px;
+  }
+
+  .tab-header {
+    margin: 16px 16px 0;
+  }
+
+  .form-panel {
+    padding: 20px 16px;
+  }
+}
