@@ -30,6 +30,9 @@ app.disable('x-powered-by');
 // Render je pred aplikacijo; omejitev poskusov šteje pravi IP odjemalca.
 app.set('trust proxy', 1);
 
+// Trajanje seje: 2 uri nedejavnosti; rolling podaljša sejo ob vsaki zahtevi.
+const TRAJANJE_SEJE_MS = 2 * 60 * 60 * 1000;
+
 // Omejitev prijave in registracije proti ugibanju gesel.
 const omejitevPrijave = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -545,17 +548,20 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
       resave: false,
       saveUninitialized: false,
+      rolling: true,
 
       store: MongoStore.create({
         client,
-        dbName: 'StudyShare'
+        dbName: 'StudyShare',
+        // TTL v sekundah; usklajen s cookie.maxAge.
+        ttl: TRAJANJE_SEJE_MS / 1000
       }),
 
       cookie: {
         httpOnly: true,
         sameSite: 'lax',
         secure: process.env.NODE_ENV === 'production',
-        maxAge: 1000 * 60 * 60 * 24 * 7
+        maxAge: TRAJANJE_SEJE_MS
       }
     });
 

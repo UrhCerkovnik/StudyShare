@@ -114,6 +114,9 @@
 
   // Obvestila ob nalaganju strani
   fetch('/api/obvestila')
-    .then(r => r.ok ? r.json() : null)
+    .then(r => {
+      if (r.status === 401) { location.href = '/'; return null; }
+      return r.ok ? r.json() : null;
+    })
     .then(pod => { if (pod) narisi(pod); });
 })();
