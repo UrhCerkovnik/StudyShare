@@ -1708,9 +1708,23 @@ body.domov .vsebina {
   }
 
   body.profil .vsebina,
-  body.domov .vsebina {
+  body.domov .vsebina,
+  body.stran .vsebina {
     padding-left: 12px;
     padding-right: 12px;
+  }
+
+  .vsebina.pravno {
+    width: 100%;
+  }
+
+  .napaka-stran h1 {
+    font-size: 24px;
+  }
+
+  .noga-povezave {
+    flex-wrap: wrap;
+    gap: 12px;
   }
 
   .nalaganje {
