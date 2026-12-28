@@ -573,6 +573,9 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           );
         }
 
+        // Lastni javni naslov preusmeri na stran Moj profil
+        if (String(u._id) === String(req.session.userId)) return res.redirect('/profil');
+
         res.sendFile(path.join(__dirname, 'private', 'uporabnik.html'));
       } catch (e) {
         console.error(e);

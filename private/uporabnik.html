@@ -74,6 +74,8 @@
             <span>Sledi</span>
           </div>
         </div>
+        <!-- Preklop sledenja; na lastnem profilu je skrit -->
+        <button type="button" class="gumb gumb-obroba" id="slediGumb" hidden aria-pressed="false">Sledi</button>
       </div>
     </section>
 
@@ -93,6 +95,7 @@
     const el = (id) => document.getElementById(id);
     //Uporabniško ime je zadnji del naslova /uporabnik/:username
     const username = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
+    let profil = null;
 
     //Beseda ob številu ocen
     function ocenBeseda(n) {
@@ -179,8 +182,22 @@
       panel.append(mreza);
     }
 
+    //Napis in poln gumb: Sledi ali Slediš; lastniku gumba ni
+    function nastaviSledi(sledim) {
+      const gumb = el('slediGumb');
+      const svoj = !profil || profil.svoj;
+      gumb.hidden = svoj;
+      gumb.disabled = svoj;
+      gumb.classList.toggle('sledis', !!sledim && !svoj);
+      gumb.textContent = sledim ? 'Slediš' : 'Sledi';
+      gumb.setAttribute('aria-pressed', String(!!sledim && !svoj));
+    }
+
     //Vpiše javne podatke profila
     function prikazi(p) {
+      profil = p;
+      // Lastni profil nima gumba za sledenje; odpre se stran Moj profil
+      if (p.svoj) { location.href = '/profil'; return; }
       const crke = zacetnice(p.ime);
       document.title = (p.ime || p.username || 'Profil') + ' – StudyShare';
       el('drobtina').textContent = p.ime || p.username || 'Profil';
@@ -191,6 +208,7 @@
       el('stZapiskov').textContent = p.stevilo;
       el('stSledilci').textContent = p.sledilci;
       el('stSledi').textContent = p.sledi;
+      nastaviSledi(!!p.sledim);
       narisiSeznam(el('panelZapiski'), p.zapiski || [], 'Uporabnik še ni naložil zapiskov.');
     }
 
@@ -230,6 +248,28 @@
       const ime = (typeof u.name === 'string' && u.name.trim()) ? u.name.trim() : u.username;
       el('ime').textContent = ime;
       el('avatar').textContent = ime.charAt(0).toUpperCase();
+    });
+
+    //Preklop sledenja temu uporabniku; ista pot kot na strani zapiska
+    el('slediGumb').addEventListener('click', async () => {
+      const gumb = el('slediGumb');
+      if (!profil?.id || profil.svoj) return;
+      gumb.disabled = true;
+      try {
+        const r = await fetch('/api/uporabniki/' + encodeURIComponent(profil.id) + '/sledi', { method: 'POST' });
+        if (r.status === 401) { location.href = '/'; return; }
+        const pod = await r.json().catch(() => ({}));
+        if (!r.ok) return;
+        const prej = !!profil.sledim;
+        profil.sledim = !!pod.sledim;
+        if (profil.sledim !== prej) {
+          profil.sledilci = Math.max(0, (profil.sledilci || 0) + (profil.sledim ? 1 : -1));
+          el('stSledilci').textContent = profil.sledilci;
+        }
+        nastaviSledi(profil.sledim);
+      } finally {
+        if (!profil?.svoj) gumb.disabled = false;
+      }
     });
 
     //Naloži javni profil; 404 pokaže sporočilo
