@@ -1358,7 +1358,7 @@ button.gumb:disabled.gumb-miruje { opacity: 1; cursor: not-allowed; }
 
 /* Gumbi ocene ob Shrani; ovitek drži namig lastnika */
 .ocena-vrstica { flex-wrap: wrap; }
-.ocena-dejanja { display: flex; gap: 6px; margin-left: auto; }
+.ocena-dejanja { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .ocena-dejanja .gumb { padding: 8px 10px; }
 .oceni-ovoj { display: inline-flex; }
 .oceni-ovoj button:disabled { pointer-events: none; }
