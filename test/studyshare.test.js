@@ -99,6 +99,14 @@ describe('StudyShare', () => {
     assert.equal(stran.headers.location, '/');
   });
 
+  it('javni strani smernic in pomoči vrneta 200 tudi brez prijave', async () => {
+    const smernice = await request(naslov).get('/smernice');
+    assert.equal(smernice.status, 200);
+
+    const pomoc = await request(naslov).get('/pomoc');
+    assert.equal(pomoc.status, 200);
+  });
+
   it('lastnik ne more oceniti svojega zapiska, drug uporabnik pa lahko', async () => {
     const lastnik = request.agent(naslov);
     await lastnik.post('/api/login').send({ email: 'testnik@example.com', password: GESLO });

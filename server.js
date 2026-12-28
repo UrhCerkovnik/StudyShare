@@ -873,6 +873,15 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
       res.sendFile(path.join(__dirname, 'public', 'pogoji.html'));
     });
 
+    // Smernice in pomoč sta javni, enako kot pogoji in zasebnost
+    app.get('/smernice', (req, res) => {
+      res.sendFile(path.join(__dirname, 'public', 'smernice.html'));
+    });
+
+    app.get('/pomoc', (req, res) => {
+      res.sendFile(path.join(__dirname, 'public', 'pomoc.html'));
+    });
+
     app.get('/main', zahtevajStran, (req, res) => {
       res.sendFile(
         path.join(__dirname, 'private', 'main.html')
