@@ -187,6 +187,19 @@ function tipIzBajtov(buf) {
   return null;
 }
 
+// E-pošta, geslo (8–128) in uporabniško ime (3–30, črke, številke, _ in -).
+function napakaRegistracije(username, email, geslo) {
+  if (!/^[A-Za-z0-9_-]{3,30}$/.test(username)) {
+    return 'Uporabniško ime mora imeti 3–30 znakov (črke, številke, _ ali -)';
+  }
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return 'Vnesite veljaven e-poštni naslov';
+  }
+  if (geslo.length < 8) return 'Geslo mora imeti vsaj 8 znakov';
+  if (geslo.length > 128) return 'Geslo je predolgo (največ 128 znakov)';
+  return null;
+}
+
 // Zapiše prejeto datoteko v GridFS in vrne njen id ter ime.
 function shraniDatoteko(datoteka) {
   const koncnica = path.extname(datoteka.originalname).toLowerCase();
@@ -608,11 +621,10 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         const username = (req.body.username || '').trim();
         const email = (req.body.email || '').trim().toLowerCase();
         const geslo = req.body.password || '';
+        const napaka = napakaRegistracije(username, email, geslo);
 
-        if (!username || !email || geslo.length < 6) {
-          return res.status(400).json({
-            napaka: 'Vnesite uporabniško ime, e-pošto in geslo (vsaj 6 znakov)'
-          });
+        if (napaka) {
+          return res.status(400).json({ napaka });
         }
 
         const passwordHash = await bcrypt.hash(geslo, 10);

@@ -33,9 +33,9 @@
         <!-- Register Form (Right) -->
         <div class="form-panel">
           <h2>Registracija</h2>
-          <input id="r-username" placeholder="Uporabniško ime">
-          <input id="r-email" type="email" placeholder="E-pošta">
-          <input id="r-geslo" type="password" placeholder="Geslo (vsaj 6 znakov)">
+          <input id="r-username" placeholder="Uporabniško ime" minlength="3" maxlength="30" pattern="[A-Za-z0-9_-]+" title="3–30 znakov: črke, številke, _ ali -" required>
+          <input id="r-email" type="email" placeholder="E-pošta" maxlength="254" required>
+          <input id="r-geslo" type="password" placeholder="Geslo (vsaj 8 znakov)" minlength="8" maxlength="128" required>
           <button type="button" class="submit-btn" onclick="registracija()">Registracija</button>
         </div>
       </div>
@@ -94,10 +94,30 @@
     }
 
     function registracija() {
+      const username = document.getElementById('r-username').value.trim();
+      const email = document.getElementById('r-email').value.trim();
+      const geslo = document.getElementById('r-geslo').value;
+      // Slovenska sporočila v brskalniku; strežnik preveri še enkrat.
+      if (!/^[A-Za-z0-9_-]{3,30}$/.test(username)) {
+        napakaEl.textContent = 'Uporabniško ime mora imeti 3–30 znakov (črke, številke, _ ali -)';
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        napakaEl.textContent = 'Vnesite veljaven e-poštni naslov';
+        return;
+      }
+      if (geslo.length < 8) {
+        napakaEl.textContent = 'Geslo mora imeti vsaj 8 znakov';
+        return;
+      }
+      if (geslo.length > 128) {
+        napakaEl.textContent = 'Geslo je predolgo (največ 128 znakov)';
+        return;
+      }
       poslji('/api/register', {
-        username: document.getElementById('r-username').value,
-        email: document.getElementById('r-email').value,
-        password: document.getElementById('r-geslo').value,
+        username,
+        email,
+        password: geslo,
       });
     }
   </script>
