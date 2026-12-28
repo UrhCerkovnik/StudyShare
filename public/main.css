@@ -133,6 +133,9 @@ input {
   height: 18px;
 }
 
+/* display:inline-flex povozi atribut hidden; skriti gumbi morajo ostati skriti */
+.gumb[hidden] { display: none; }
+
 .gumb-glavni {
   background: var(--zlata-temna);
   color: #fff;

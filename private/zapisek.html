@@ -106,6 +106,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
               <span id="shraniBesedilo">Shrani</span>
             </button>
+            <!-- Uredi vidi samo avtor zapiska -->
+            <button type="button" class="gumb gumb-obroba" id="urediGumb" hidden>Uredi</button>
           </div>
         </div>
         <div class="avtor-blok">
@@ -127,6 +129,53 @@
       </aside>
     </div>
   </main>
+
+  <!-- Okno za urejanje naslova, opisa in filtrov; samo avtor -->
+  <dialog class="nalaganje" id="urediOkno" aria-labelledby="urediNaslovOkna">
+    <form class="nalaganje-obrazec" id="urediObrazec">
+      <div class="nalaganje-glava">
+        <h2 id="urediNaslovOkna">Uredi zapisek</h2>
+        <button type="button" class="zapri-gumb" id="zapriUredi" aria-label="Zapri">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <label class="polje uredi-polje">
+        <span class="polje-oznaka">Naslov</span>
+        <input id="urediNaslov" name="naslov" maxlength="200" required>
+      </label>
+      <label class="polje uredi-polje">
+        <span class="polje-oznaka">Opis</span>
+        <input id="urediOpis" name="opis" maxlength="200" placeholder="Neobvezno">
+      </label>
+      <label class="polje">
+        <span class="polje-oznaka">Stopnja</span>
+        <select name="stopnja" id="uStopnja" required>
+          <option value="">Izberite</option>
+        </select>
+      </label>
+      <label class="polje" hidden>
+        <span class="polje-oznaka">Fakulteta</span>
+        <select name="fakulteta" id="uFakulteta"></select>
+      </label>
+      <label class="polje" hidden>
+        <span class="polje-oznaka">Smer</span>
+        <select name="smer" id="uSmer"></select>
+      </label>
+      <label class="polje" hidden>
+        <span class="polje-oznaka">Letnik / Razred</span>
+        <select name="letnik" id="uLetnik"></select>
+      </label>
+      <label class="polje" hidden>
+        <span class="polje-oznaka">Predmet</span>
+        <select name="predmet" id="uPredmet"></select>
+      </label>
+      <p class="sporocilo sporocilo-napaka" id="urediNapaka" role="status"></p>
+      <div class="nalaganje-dejanja">
+        <button type="button" class="gumb-besedilo" id="prekliciUredi">Prekliči</button>
+        <button type="submit" class="gumb gumb-glavni">Shrani</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Okno za oceno in za seznam mnenj; zapre se z X, Esc ali klikom zunaj -->
   <dialog class="nalaganje" id="ocenaOkno" aria-labelledby="ocenaNaslov">
@@ -166,8 +215,14 @@
     </nav>
   </footer>
 
+  <script src="/izobrazevanje.js"></script>
   <script>
     const el = (id) => document.getElementById(id);
+    // Kaskada filtrov v oknu za urejanje; napolni se ob prvem odprtju
+    let kaskadaUredi = null;
+    const idjiUredi = {
+      stopnja: 'uStopnja', fakulteta: 'uFakulteta', smer: 'uSmer', letnik: 'uLetnik', predmet: 'uPredmet'
+    };
     // userId -> zvezdice avtorja na tem zapisku
     let oceneAvtorjev = {};
 
@@ -252,8 +307,11 @@
       nastaviShrani(!!pod.shranjeno);
       el('shraniGumb').disabled = false;
       nastaviSledi(!!pod.sledim);
+      // Gumb za urejanje samo na lastnem zapisku
+      el('urediGumb').hidden = !pod.svoj;
 
       const oznake = el('oznake');
+      oznake.replaceChildren();
       (pod.tema || '').split('·').map(s => s.trim()).filter(Boolean).forEach(t => {
         const s = document.createElement('span');
         s.className = 'snov-oznaka';
@@ -628,6 +686,66 @@
         }
       } finally {
         gumb.disabled = false;
+      }
+    });
+    //Odpre obrazec z naslovom, opisom in trenutno verigo izobraževanja
+    async function odpriUredi() {
+      if (!zapisek?.svoj) return;
+      el('urediNaslov').value = zapisek.naslov || '';
+      el('urediOpis').value = zapisek.snov || '';
+      el('urediNapaka').textContent = '';
+      try {
+        if (!kaskadaUredi) {
+          const podatki = await Izobrazevanje.nalozi();
+          kaskadaUredi = Izobrazevanje.povezi(podatki, idjiUredi, { obvezno: true });
+        }
+        kaskadaUredi.nastavi({
+          stopnja: zapisek.stopnja || '',
+          fakulteta: zapisek.fakulteta || '',
+          smer: zapisek.smer || '',
+          letnik: zapisek.letnik ? String(zapisek.letnik) : '',
+          predmet: zapisek.predmet || ''
+        });
+        el('urediOkno').showModal();
+      } catch {
+        el('stanje').hidden = false;
+        el('stanje').textContent = 'Seznama izobraževanja ni mogoče naložiti.';
+      }
+    }
+
+    el('urediGumb').addEventListener('click', odpriUredi);
+    el('zapriUredi').addEventListener('click', () => el('urediOkno').close());
+    el('prekliciUredi').addEventListener('click', () => el('urediOkno').close());
+    el('urediOkno').addEventListener('click', (e) => {
+      if (e.target === el('urediOkno')) el('urediOkno').close();
+    });
+    //Shrani metapodatke; datoteke obrazec ne pošilja
+    el('urediObrazec').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!zapisek?.svoj) return;
+      const v = kaskadaUredi ? kaskadaUredi.preberi() : {};
+      el('urediNapaka').textContent = '';
+      try {
+        const r = await fetch('/api/zapiski/' + encodeURIComponent(id) + '/uredi', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            naslov: el('urediNaslov').value,
+            opis: el('urediOpis').value,
+            ...v
+          })
+        });
+        const odg = await r.json().catch(() => ({}));
+        if (r.status === 401) { location.href = '/'; return; }
+        if (!r.ok) {
+          el('urediNapaka').textContent = odg.napaka || 'Zapiska ni mogoče shraniti';
+          return;
+        }
+        el('urediOkno').close();
+        // Ponovno naloži stran, da se osvežijo naslov, drobtine in oznake
+        location.reload();
+      } catch {
+        el('urediNapaka').textContent = 'Povezava s strežnikom ni uspela.';
       }
     });
     el('oceniGumb').addEventListener('click', odpriOceno);

@@ -1225,7 +1225,67 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         kartica.avtorId = String(m.userId);
         kartica.sledim = (jaz?.following || []).some(x => String(x) === String(m.userId));
         kartica.moja = moja ? { zvezdice: moja.stars, besedilo: moja.text } : null;
+        // Surova veriga za obrazec urejanja; kartica sama je ne potrebuje
+        kartica.stopnja = m.stopnja || '';
+        kartica.fakulteta = m.fakulteta || '';
+        kartica.smer = m.smer || '';
+        kartica.letnik = m.letnik || '';
         res.json(kartica);
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Uredi naslov, opis in verigo izobraževanja; datoteka ostane
+    app.post('/api/zapiski/:id/uredi', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
+        const mid = new ObjectId(req.params.id);
+        const m = await database.collection('Materials').findOne(
+          { _id: mid },
+          { projection: { userId: 1 } }
+        );
+
+        if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        // Urejanje je dovoljeno samo avtorju
+        if (String(m.userId) !== String(uid)) {
+          return res.status(403).json({ napaka: 'Zapisek lahko ureja samo avtor' });
+        }
+
+        const naslov = String(req.body.naslov || '').trim();
+        const opis = String(req.body.opis || '').trim();
+        const izbira = solstvo.preveri(podatkiSol, req.body);
+
+        if (!naslov || naslov.length > 200) {
+          return res.status(400).json({ napaka: 'Vnesite naslov (največ 200 znakov)' });
+        }
+        if (opis.length > 200) {
+          return res.status(400).json({ napaka: 'Opis je predolg (največ 200 znakov)' });
+        }
+        if (izbira.napaka) return res.status(400).json({ napaka: izbira.napaka });
+
+        await database.collection('Materials').updateOne(
+          { _id: mid },
+          { $set: {
+            originalName: naslov,
+            topic: opis,
+            stopnja: izbira.stopnja,
+            fakulteta: izbira.fakulteta,
+            smer: izbira.smer,
+            letnik: izbira.letnik,
+            predmet: izbira.predmet,
+            subject: izbira.predmet
+          } }
+        );
+
+        res.json({ ok: true });
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });
