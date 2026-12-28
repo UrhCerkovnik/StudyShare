@@ -81,6 +81,10 @@
       </div>
     </section>
 
+    <p class="izbris-vrstica">
+      <button type="button" class="gumb gumb-obroba gumb-nevaren" id="izbrisGumb">Izbriši račun</button>
+    </p>
+
     <!-- Zavihki: lastni zapiski, sledeni avtorji in shranjeni zapiski -->
     <div class="zavihki" role="tablist">
       <button type="button" class="zavihek aktiven" role="tab" aria-selected="true" data-zavihek="zapiski">Moji zapiski <span class="st" id="stZavihek">0</span></button>
@@ -126,6 +130,28 @@
       <div class="nalaganje-dejanja">
         <button type="button" class="gumb-besedilo" id="prekliciUredi">Prekliči</button>
         <button type="submit" class="gumb gumb-glavni" id="shraniGumb">Shrani</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Potrditev izbrisa: geslo ali uporabniško ime -->
+  <dialog class="nalaganje" id="izbrisOkno">
+    <form class="nalaganje-obrazec" id="izbrisObrazec">
+      <div class="nalaganje-glava">
+        <h2>Izbriši račun</h2>
+        <button type="button" class="zapri-gumb" id="zapriIzbris" aria-label="Zapri">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <p class="profil-bio">Račun, zapiski in povezani podatki bodo trajno izbrisani. Za potrditev vpišite geslo ali uporabniško ime.</p>
+      <label class="polje uredi-polje">
+        <span class="polje-oznaka">Geslo ali uporabniško ime</span>
+        <input id="izbrisPotrditev" name="potrditev" autocomplete="off" required>
+      </label>
+      <p class="sporocilo sporocilo-napaka" id="izbrisNapaka" role="status"></p>
+      <div class="nalaganje-dejanja">
+        <button type="button" class="gumb-besedilo" id="prekliciIzbris">Prekliči</button>
+        <button type="submit" class="gumb gumb-nevaren" id="izbrisPotrdi">Izbriši račun</button>
       </div>
     </form>
   </dialog>
@@ -327,6 +353,7 @@
       if (e.key === 'Escape') {
         odpriMeni(false);
         el('urediOkno').close();
+        el('izbrisOkno').close();
       }
     });
 
@@ -372,6 +399,41 @@
         location.reload();
       } catch {
         el('urediNapaka').textContent = 'Povezava s strežnikom ni uspela.';
+      } finally {
+        gumb.disabled = false;
+      }
+    });
+
+    //Odpre okno za izbris računa
+    el('izbrisGumb').addEventListener('click', () => {
+      el('izbrisPotrditev').value = '';
+      el('izbrisNapaka').textContent = '';
+      el('izbrisOkno').showModal();
+    });
+    el('zapriIzbris').addEventListener('click', () => el('izbrisOkno').close());
+    el('prekliciIzbris').addEventListener('click', () => el('izbrisOkno').close());
+
+    //Potrditev z geslom ali uporabniškim imenom; po uspehu na vstopno stran
+    el('izbrisObrazec').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const gumb = el('izbrisPotrdi');
+      gumb.disabled = true;
+      el('izbrisNapaka').textContent = '';
+      try {
+        const r = await fetch('/api/racun/izbris', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ potrditev: el('izbrisPotrditev').value }),
+        });
+        const odg = await r.json().catch(() => ({}));
+        if (r.status === 401) { window.location.href = '/'; return; }
+        if (!r.ok) {
+          el('izbrisNapaka').textContent = odg.napaka || 'Izbris ni uspel';
+          return;
+        }
+        window.location.href = '/';
+      } catch {
+        el('izbrisNapaka').textContent = 'Povezava s strežnikom ni uspela.';
       } finally {
         gumb.disabled = false;
       }
