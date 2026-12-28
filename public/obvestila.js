@@ -119,4 +119,20 @@
       return r.ok ? r.json() : null;
     })
     .then(pod => { if (pod) narisi(pod); });
+
+  // Povezava Administracija samo za admina iz baze
+  fetch('/api/me')
+    .then(r => r.ok ? r.json() : null)
+    .then(u => {
+      if (!u || !u.admin) return;
+      const meni = document.getElementById('meni');
+      if (!meni || meni.querySelector('a[href="/admin"]')) return;
+      const a = document.createElement('a');
+      a.className = 'meni-gumb';
+      a.setAttribute('role', 'menuitem');
+      a.href = '/admin';
+      a.textContent = 'Administracija';
+      const odjava = meni.querySelector('button');
+      meni.insertBefore(a, odjava);
+    });
 })();

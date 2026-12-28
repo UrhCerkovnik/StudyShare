@@ -1264,6 +1264,8 @@ body.brskanje .filtri { max-width: none; }
   padding: 10px 12px;
   border-top: 1px solid #E6DFD5;
 }
+.ogled-vrstica[hidden],
+.komentarji[hidden] { display: none; }
 
 .zoom:not([hidden]) { display: flex; gap: 6px; }
 
@@ -1409,6 +1411,7 @@ button.gumb:disabled.gumb-miruje { opacity: 1; cursor: not-allowed; }
 .ocena-dejanja { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .ocena-dejanja .gumb { padding: 8px 10px; }
 .oceni-ovoj { display: inline-flex; }
+.oceni-ovoj[hidden] { display: none; }
 .oceni-ovoj button:disabled { pointer-events: none; }
 .ocena-gumb { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; text-align: left; }
 
@@ -1763,5 +1766,112 @@ body.domov .vsebina {
 
   .drobtine {
     flex-wrap: wrap;
+  }
+}
+
+/* ---------- Administracija ---------- */
+
+body.admin .vsebina {
+  width: min(920px, 100%);
+}
+
+.admin-uvod {
+  color: var(--besedilo-bled);
+  margin-top: 0;
+}
+
+.admin-blok {
+  margin: 28px 0;
+}
+
+.admin-blok h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.admin-kartica {
+  background: var(--povrsina);
+  border: 1px solid var(--rob);
+  border-radius: var(--polmer);
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+.admin-kartica h3 {
+  margin: 4px 0 8px;
+  font-size: 17px;
+}
+
+.admin-kartica h3 a {
+  color: inherit;
+}
+
+.admin-meta,
+.admin-komentar {
+  margin: 0 0 8px;
+  color: var(--besedilo-bled);
+  font-size: 14px;
+}
+
+.admin-prijave {
+  margin: 0 0 12px;
+  padding-left: 1.2em;
+}
+
+.admin-kartica textarea {
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--rob);
+  border-radius: 10px;
+  background: #FFFDF9;
+  resize: vertical;
+}
+
+.admin-dejanja,
+.admin-iskanje,
+.admin-uporabnik {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.admin-iskanje {
+  margin-bottom: 12px;
+}
+
+.admin-iskanje .polje {
+  flex: 1 1 220px;
+}
+
+.admin-uporabnik {
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rob);
+}
+
+.admin-seznam {
+  margin: 8px 0 0;
+  padding-left: 1.2em;
+}
+
+.ogled-okvir.odstranjen-okvir .ogled-stanje {
+  text-align: left;
+  background: #F8EBE6;
+  color: #241F1B;
+}
+
+@media (max-width: 400px) {
+  .admin-dejanja .gumb,
+  .admin-iskanje .gumb,
+  .admin-uporabnik .gumb {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .admin-kartica,
+  .admin-iskanje .polje {
+    width: 100%;
   }
 }

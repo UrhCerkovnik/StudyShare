@@ -353,6 +353,26 @@
       el('izbrisiGumb').hidden = !pod.svoj;
       el('prijaviGumb').hidden = !!pod.svoj;
 
+      // Lastnik vidi obvestilo namesto vsebine; predogleda ni.
+      if (pod.odstranjen) {
+        el('stanje').hidden = false;
+        el('stanje').textContent = 'Ta zapisek je bil odstranjen zaradi prijave. Razlog: ' + (pod.razlogOdstranitve || '–');
+        document.querySelector('.ogled-okvir').classList.add('odstranjen-okvir');
+        el('okvir').hidden = true;
+        el('platno').hidden = true;
+        el('platno').replaceChildren();
+        el('zoom').hidden = true;
+        el('prenesi').hidden = true;
+        document.querySelector('.ogled-vrstica').hidden = true;
+        el('oceniOvoj').hidden = true;
+        el('shraniGumb').hidden = true;
+        el('urediGumb').hidden = true;
+        el('prijaviGumb').hidden = true;
+        el('obrazec').hidden = true;
+        document.querySelector('.komentarji').hidden = true;
+        return;
+      }
+
       const oznake = el('oznake');
       oznake.replaceChildren();
       (pod.tema || '').split('·').map(s => s.trim()).filter(Boolean).forEach(t => {
@@ -629,6 +649,7 @@
 
     //En prenos vseh komentarjev zapiska
     async function naloziKomentarje() {
+      if (zapisek?.odstranjen) return;
       const r = await fetch('/api/zapiski/' + encodeURIComponent(id) + '/komentarji');
 
       if (r.status === 401) { location.href = '/'; return; }
@@ -1035,15 +1056,19 @@
     });
 
     el('obrazec').addEventListener('submit', (e) => posljiKomentar(e, null));
-    // Komentarje narišemo, ko je znan prijavljeni uporabnik (gumb Prijavi)
-    jazNalozen.finally(() => naloziKomentarje());
     fetch('/api/zapiski/' + encodeURIComponent(id))
       .then(r => {
         if (r.status === 401) { location.href = '/'; return null; }
         if (!r.ok) throw new Error();
         return r.json();
       })
-      .then(pod => { if (pod) { zapisek = pod; prikazi(pod); } })
+      .then(pod => {
+        if (!pod) return;
+        zapisek = pod;
+        prikazi(pod);
+        // Komentarje narišemo, ko je znan prijavljeni uporabnik (gumb Prijavi)
+        return jazNalozen.finally(() => naloziKomentarje());
+      })
       .catch(() => { el('stanje').textContent = 'Zapiska ni mogoče naložiti.'; });
   </script>
   <script src="/obvestila.js"></script>

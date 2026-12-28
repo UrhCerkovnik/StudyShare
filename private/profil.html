@@ -202,6 +202,12 @@
         tema.textContent = m.tema;
         clanek.append(tema);
       }
+      if (m.odstranjen) {
+        const o = document.createElement('p');
+        o.className = 'tema';
+        o.textContent = 'Odstranjen zaradi prijave';
+        clanek.append(o);
+      }
 
       //Povprečje in število ocen, enako kot na karticah brskanja
       const ocena = document.createElement('span');
