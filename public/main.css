@@ -1639,3 +1639,31 @@ body.domov .vsebina {
     border-left: 0;
   }
 }
+
+/* Strani 404 in 500 */
+.napaka-stran {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  max-width: 420px;
+}
+
+.napaka-koda {
+  margin: 0;
+  color: var(--zlata-temna);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.napaka-stran h1 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.napaka-stran p:not(.napaka-koda) {
+  margin: 0;
+  color: var(--besedilo-bled);
+}

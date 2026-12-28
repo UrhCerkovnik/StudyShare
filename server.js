@@ -330,6 +330,15 @@ function naloziDatoteko(req, res, next) {
   });
 }
 
+// API ostane JSON; brskalnik dobi stran.
+function jeApi(req) {
+  return req.path === '/api' || req.path.startsWith('/api/');
+}
+
+function posljiNapakoHtml(res, koda) {
+  res.status(koda).sendFile(path.join(__dirname, 'private', koda === 404 ? '404.html' : '500.html'));
+}
+
 // ==========================================
 // PREVERJANJE PRIJAVE
 // ==========================================
@@ -2099,16 +2108,25 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     // ZAGON
     // ==========================================
 
-    // Končna obravnava: odjemalec dobi JSON, brez sledi sklada.
+    // Neznane poti: HTML stran, API pa JSON.
+    app.use((req, res) => {
+      if (jeApi(req)) return res.status(404).json({ napaka: 'Ni najdeno' });
+      posljiNapakoHtml(res, 404);
+    });
+
+    // Končna obravnava: API dobi JSON, HTML zahteva prijazno stran.
     app.use((err, req, res, next) => {
       if (res.headersSent) return next(err);
       console.error(err);
       const koda = Number(err.status || err.statusCode) || 500;
-      // 4xx so napake zahteve, 5xx ostanejo splošna napaka strežnika.
-      if (koda >= 400 && koda < 500) {
-        return res.status(koda).json({ napaka: 'Neveljavna zahteva' });
+      // API dobi JSON; 4xx so napake zahteve, 5xx ostanejo splošna napaka.
+      if (jeApi(req)) {
+        if (koda >= 400 && koda < 500) {
+          return res.status(koda).json({ napaka: 'Neveljavna zahteva' });
+        }
+        return res.status(500).json({ napaka: 'Napaka strežnika' });
       }
-      res.status(500).json({ napaka: 'Napaka strežnika' });
+      posljiNapakoHtml(res, koda === 404 ? 404 : 500);
     });
 
     server.listen(port, '0.0.0.0', () => {
