@@ -130,18 +130,10 @@
     </form>
   </dialog>
 
+  <script src="/mnozina.js"></script>
   <script>
     const el = (id) => document.getElementById(id);
     let profil = null;
-
-    //Beseda ob številu ocen
-    function ocenBeseda(n) {
-      const e = n % 100, d = n % 10;
-      if ((e < 10 || e > 20) && d === 1) return 'ocena';
-      if ((e < 10 || e > 20) && d === 2) return 'oceni';
-      if ((e < 10 || e > 20) && (d === 3 || d === 4)) return 'ocene';
-      return 'ocen';
-    }
 
     //Prvi črki imena, kadar uporabnik nima slike
     function zacetnice(ime) {
@@ -285,11 +277,7 @@
 
     //Slovenska oblika besede zapisek
     function zapiskovBeseda(n) {
-      const e = n % 100, d = n % 10;
-      if ((e < 10 || e > 20) && d === 1) return 'zapisek';
-      if ((e < 10 || e > 20) && d === 2) return 'zapiska';
-      if ((e < 10 || e > 20) && (d === 3 || d === 4)) return 'zapiski';
-      return 'zapiskov';
+      return slovenskaOblika(n, ['zapisek', 'zapiska', 'zapiski', 'zapiskov']);
     }
 
     //Seznam sledenih avtorjev: začetnice, ime, fakulteta in število zapiskov

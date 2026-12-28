@@ -165,6 +165,7 @@ const upload = multer({
   },
 
   fileFilter: (req, file, cb) => {
+    // Samo datoteka. req.body tu še ni napolnjen, če datoteka pride pred besedilnimi polji.
     const koncnica = path.extname(
       file.originalname
     ).toLowerCase();
@@ -1038,7 +1039,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         let vnos;
 
         try {
-          // Ponovno preverimo verigo; snov je neobvezno besedilo.
+          // Multer je že prebral vsa polja, zato vrstni red v obrazcu ni pomemben.
           const izbira = solstvo.preveri(podatkiSol, req.body);
           const snov = String(req.body.snov || '').trim();
 
@@ -1108,20 +1109,24 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
           vnos = await database.collection('Materials').insertOne(gradivo);
 
-          // Eno obvestilo na sledilca: kdo je naložil kateri zapisek
-          const sledilci = await database.collection('Users').find(
-            { following: uporabnik._id },
-            { projection: { _id: 1 } }
-          ).toArray();
+          // Obvestila so ločena: napaka ne sme izbrisati že shranjenega zapiska in datoteke.
+          try {
+            const sledilci = await database.collection('Users').find(
+              { following: uporabnik._id },
+              { projection: { _id: 1 } }
+            ).toArray();
 
-          if (sledilci.length) {
-            await database.collection('Notifications').insertMany(sledilci.map(s => ({
-              userId: s._id,
-              materialId: vnos.insertedId,
-              authorId: uporabnik._id,
-              createdAt: new Date(),
-              read: false
-            })));
+            if (sledilci.length) {
+              await database.collection('Notifications').insertMany(sledilci.map(s => ({
+                userId: s._id,
+                materialId: vnos.insertedId,
+                authorId: uporabnik._id,
+                createdAt: new Date(),
+                read: false
+              })));
+            }
+          } catch (e) {
+            console.error('Obvestil sledilcem ni bilo mogoče poslati:', e);
           }
 
           console.log('Gradivo uspešno shranjeno.');
@@ -1157,8 +1162,28 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         const klavzule = [];
 
         // Vsak izbran nivo zoži seznam; prazni nivoji se ne upoštevajo.
-        if (stopnja) klavzule.push({ stopnja });
-        if (fakulteta) klavzule.push({ fakulteta });
+        // Stari zapiski nimajo stopnja/fakulteta, ampak educationalInstitution in faculty/institution.
+        if (stopnja) {
+          klavzule.push({
+            $or: [
+              { stopnja },
+              { stopnja: { $exists: false }, educationalInstitution: stopnja }
+            ]
+          });
+        }
+        if (fakulteta) {
+          // Nova oznaka je "Članica (UL)", stara polja hranijo samo ime članice.
+          const brezUniverze = fakulteta.replace(/\s+\([^)]*\)\s*$/, '');
+          klavzule.push({
+            $or: [
+              { fakulteta },
+              { faculty: fakulteta },
+              { institution: fakulteta },
+              { faculty: brezUniverze },
+              { institution: brezUniverze }
+            ]
+          });
+        }
         if (smer) klavzule.push({ smer });
         if (letnik && Number.isInteger(Number(letnik))) klavzule.push({ letnik: Number(letnik) });
         // Predmet zadene novo polje ali predmet starega zapiska.
@@ -1548,25 +1573,28 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         }
 
         const col = database.collection('Comments');
-        const k = await col.findOne({ _id: new ObjectId(req.params.id) });
+        const id = new ObjectId(req.params.id);
+        const k = await col.findOne({ _id: id }, { projection: { _id: 1 } });
 
         if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
 
         const jaz = uid.toString();
-        //Najprej odstranimo morebitni prejšnji glas, nato dodamo le ob preklopu
-        const brez = (polje) => (polje || []).filter(x => x.toString() !== jaz);
-        const ze = (polje) => (polje || []).some(x => x.toString() === jaz);
-        const likes = brez(k.likes);
-        const dislikes = brez(k.dislikes);
-
-        if (glas === 'vsec' && !ze(k.likes)) likes.push(uid);
-        if (glas === 'nevsec' && !ze(k.dislikes)) dislikes.push(uid);
-
-        const nov = await col.findOneAndUpdate(
-          { _id: k._id },
-          { $set: { likes, dislikes } },
-          { returnDocument: 'after' }
+        const polje = glas === 'vsec' ? 'likes' : 'dislikes';
+        const drugo = glas === 'vsec' ? 'dislikes' : 'likes';
+        // $pull odstrani obstoječi glas; sicer $addToSet doda brez izgube sočasnih glasov
+        const odstranjen = await col.updateOne(
+          { _id: id, [polje]: uid },
+          { $pull: { likes: uid, dislikes: uid } }
         );
+
+        if (!odstranjen.modifiedCount) {
+          await col.updateOne(
+            { _id: id },
+            { $pull: { [drugo]: uid }, $addToSet: { [polje]: uid } }
+          );
+        }
+
+        const nov = await col.findOne({ _id: id });
         const imena = await imenaAvtorjev([{ userId: nov.authorId }]);
 
         res.json(zapisKomentarja(nov, imena, jaz));
@@ -1665,7 +1693,12 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     app.use((err, req, res, next) => {
       if (res.headersSent) return next(err);
       console.error(err);
-      res.status(err.status || 500).json({ napaka: 'Napaka strežnika' });
+      const koda = Number(err.status || err.statusCode) || 500;
+      // 4xx so napake zahteve, 5xx ostanejo splošna napaka strežnika.
+      if (koda >= 400 && koda < 500) {
+        return res.status(koda).json({ napaka: 'Neveljavna zahteva' });
+      }
+      res.status(500).json({ napaka: 'Napaka strežnika' });
     });
 
     server.listen(port, '0.0.0.0', () => {

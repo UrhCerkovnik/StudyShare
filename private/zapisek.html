@@ -168,6 +168,7 @@
     </nav>
   </footer>
 
+  <script src="/mnozina.js"></script>
   <script>
     const el = (id) => document.getElementById(id);
     // userId -> zvezdice avtorja na tem zapisku
@@ -191,15 +192,6 @@
       return pod.ocena
         ? pod.ocena + ' (' + pod.ocen + ' ' + ocenBeseda(pod.ocen) + ')'
         : '–';
-    }
-
-    //Beseda ob številu ocen
-    function ocenBeseda(n) {
-      const e = n % 100, d = n % 10;
-      if ((e < 10 || e > 20) && d === 1) return 'ocena';
-      if ((e < 10 || e > 20) && d === 2) return 'oceni';
-      if ((e < 10 || e > 20) && (d === 3 || d === 4)) return 'ocene';
-      return 'ocen';
     }
 
     //Povečava slike; PDF uporablja vgrajene gumbe bralnika
@@ -316,11 +308,22 @@
       el('mojAvatar').textContent = zacetnice(ime);
     });
 
-    //Pokaže ali skrije napako pod obrazcem
-    function napakaKomentarja(besedilo) {
-      const n = el('komentarNapaka');
-      n.hidden = !besedilo;
-      n.textContent = besedilo || '';
+    //Pokaže napako pod glavnim obrazcem ali pod obrazcem odgovora, ki ni uspel
+    function napakaKomentarja(besedilo, obrazec) {
+      const glavni = el('komentarNapaka');
+      glavni.hidden = true;
+      glavni.textContent = '';
+      document.querySelectorAll('.komentar-napaka-odgovor').forEach(p => p.remove());
+      if (!besedilo) return;
+      if (obrazec && obrazec !== el('obrazec')) {
+        const n = document.createElement('p');
+        n.className = 'komentar-napaka komentar-napaka-odgovor';
+        n.textContent = besedilo;
+        obrazec.after(n);
+        return;
+      }
+      glavni.hidden = false;
+      glavni.textContent = besedilo;
     }
 
     //Iz ploskega seznama naredi drevo; vrstni red ostane od najstarejšega
@@ -472,7 +475,7 @@
       e.preventDefault();
       const besedilo = e.target.besedilo.value.trim();
 
-      if (!besedilo) { napakaKomentarja('Komentar ne sme biti prazen'); return; }
+      if (!besedilo) { napakaKomentarja('Komentar ne sme biti prazen', e.target); return; }
 
       napakaKomentarja('');
       const r = await fetch('/api/zapiski/' + encodeURIComponent(id) + '/komentarji', {
@@ -482,7 +485,7 @@
       });
       const pod = await r.json().catch(() => ({}));
 
-      if (!r.ok) { napakaKomentarja(pod.napaka || 'Komentarja ni mogoče shraniti'); return; }
+      if (!r.ok) { napakaKomentarja(pod.napaka || 'Komentarja ni mogoče shraniti', e.target); return; }
 
       e.target.reset();
       if (e.target !== el('obrazec')) e.target.hidden = true;
