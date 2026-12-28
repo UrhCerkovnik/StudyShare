@@ -1264,6 +1264,8 @@ body.brskanje .filtri { max-width: none; }
   padding: 10px 12px;
   border-top: 1px solid #E6DFD5;
 }
+.ogled-vrstica[hidden],
+.komentarji[hidden] { display: none; }
 
 .zoom:not([hidden]) { display: flex; gap: 6px; }
 
@@ -1409,6 +1411,7 @@ button.gumb:disabled.gumb-miruje { opacity: 1; cursor: not-allowed; }
 .ocena-dejanja { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .ocena-dejanja .gumb { padding: 8px 10px; }
 .oceni-ovoj { display: inline-flex; }
+.oceni-ovoj[hidden] { display: none; }
 .oceni-ovoj button:disabled { pointer-events: none; }
 .ocena-gumb { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; text-align: left; }
 
@@ -1853,10 +1856,10 @@ body.admin .vsebina {
   padding-left: 1.2em;
 }
 
-.odstranjen-obvestilo {
-  padding: 16px;
+.ogled-okvir.odstranjen-okvir .ogled-stanje {
+  text-align: left;
   background: #F8EBE6;
-  border-radius: var(--polmer);
+  color: #241F1B;
 }
 
 @media (max-width: 400px) {
