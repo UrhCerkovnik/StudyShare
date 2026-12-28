@@ -344,10 +344,6 @@
     });
 
 
-    // Socket.io
-    const socket = io();
-    socket.on('connect', () => console.log('Socket povezan'));
-
     async function odjava() {
       await fetch('/api/logout', { method: 'POST' });
       window.location.href = '/';

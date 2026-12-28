@@ -979,15 +979,6 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
       naloziDatoteko,
       async (req, res) => {
 
-        console.log('--- PREJEM DATOTEKE ---');
-        console.log('REQ.BODY:', req.body);
-        console.log('REQ.FILE:', req.file && {
-          originalname: req.file.originalname,
-          mimetype: req.file.mimetype,
-          size: req.file.size
-        });
-        console.log('Uporabnik:', req.session.userId);
-
         let shranjena;
         let vnos;
 
@@ -1065,8 +1056,6 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
               read: false
             })));
           }
-
-          console.log('Gradivo uspešno shranjeno.');
 
           res.json({ ok: true });
 
