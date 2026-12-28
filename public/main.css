@@ -1587,6 +1587,10 @@ body.domov .vsebina {
 
 /* Strani 404 in 500 */
 .napaka-stran {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   text-align: center;
   max-width: 420px;
 }
@@ -1604,7 +1608,7 @@ body.domov .vsebina {
   font-size: 28px;
 }
 
-.napaka-stran p {
+.napaka-stran p:not(.napaka-koda) {
   margin: 0;
   color: var(--besedilo-bled);
 }
