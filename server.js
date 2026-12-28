@@ -174,6 +174,19 @@ const upload = multer({
   }
 });
 
+// Začetni bajti dovoljenih datotek; končnica in MIME sama nista dovolj.
+function tipIzBajtov(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 3) return null;
+  if (buf.length >= 5 && buf.subarray(0, 5).equals(Buffer.from('%PDF-'))) return 'pdf';
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
+    buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
+  ) return 'png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  return null;
+}
+
 // Zapiše prejeto datoteko v GridFS in vrne njen id ter ime.
 function shraniDatoteko(datoteka) {
   const koncnica = path.extname(datoteka.originalname).toLowerCase();
@@ -1026,6 +1039,18 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           if (!uporabnik) {
             return res.status(401).json({
               napaka: 'Uporabnik ne obstaja.'
+            });
+          }
+
+          // Končnica mora ustrezati dejanskim začetnim bajtom datoteke.
+          const koncnica = path.extname(req.file.originalname).toLowerCase();
+          const pricakovan = (koncnica === '.jpg' || koncnica === '.jpeg')
+            ? 'jpg'
+            : koncnica.slice(1);
+
+          if (tipIzBajtov(req.file.buffer) !== pricakovan) {
+            return res.status(400).json({
+              napaka: 'Datoteka ni veljaven PDF, JPG ali PNG.'
             });
           }
 
