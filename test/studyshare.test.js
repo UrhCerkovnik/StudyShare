@@ -91,6 +91,21 @@ describe('StudyShare', () => {
     assert.equal(nalaganje.status, 200);
     assert.equal(nalaganje.body.ok, true);
 
+    const seznam = await agent.get('/api/zapiski');
+    const id = seznam.body.zapiski[0].id;
+
+    // Lastnik dobi PDF za ogled v zavihku; prenos ostane attachment.
+    const odpri = await agent.get('/api/gradivo/' + id + '/datoteka').query({ inline: '1' });
+    assert.equal(odpri.status, 200);
+    assert.match(String(odpri.headers['content-type']), /application\/pdf/);
+    assert.match(String(odpri.headers['content-disposition']), /^inline;/);
+    assert.match(String(odpri.headers['content-disposition']), /filename="/);
+    assert.match(String(odpri.headers['content-disposition']), /filename\*=UTF-8''/);
+
+    const prenesi = await agent.get('/api/gradivo/' + id + '/datoteka').query({ prenesi: '1' });
+    assert.equal(prenesi.status, 200);
+    assert.match(String(prenesi.headers['content-disposition']), /^attachment;/);
+
     const brezPrijave = await request(naslov).get('/api/zapiski');
     assert.equal(brezPrijave.status, 401);
 
@@ -162,5 +177,31 @@ describe('StudyShare', () => {
     } finally {
       await client.close();
     }
+  });
+
+  it('tujcu skrije inline ogled odstranjenega zapiska', async () => {
+    const drugi = request.agent(naslov);
+    const registracija = await drugi
+      .post('/api/register')
+      .send(podatkiRegistracije('tujecodpri', 'tujecodpri@example.com'));
+    assert.equal(registracija.status, 200);
+
+    let id;
+    const client = new MongoClient(stanje.mongoUri);
+    await client.connect();
+    try {
+      const m = await client.db('StudyShare').collection('Materials').findOne({ originalName: 'test' });
+      id = String(m._id);
+      // Odstranjen zapisek: datoteke ne sme odpreti nihče drug.
+      await client.db('StudyShare').collection('Materials').updateOne(
+        { _id: m._id },
+        { $set: { odstranjen: true, razlogOdstranitve: 'Test odstranitve' } }
+      );
+    } finally {
+      await client.close();
+    }
+
+    const tujiOdpri = await drugi.get('/api/gradivo/' + id + '/datoteka').query({ inline: '1' });
+    assert.ok(tujiOdpri.status === 403 || tujiOdpri.status === 404);
   });
 });
