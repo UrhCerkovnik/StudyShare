@@ -450,7 +450,22 @@ async function imenaAvtorjev(seznam) {
     { projection: { name: 1, username: 1 } }
   ).toArray();
 
-  return new Map(uporabniki.map(u => [u._id.toString(), imeAvtorja(u)]));
+  return new Map(uporabniki.map(u => [u._id.toString(), {
+    ime: imeAvtorja(u),
+    username: u.username || ''
+  }]));
+}
+
+//Ime iz mape avtorjev; stari klici so pričakovali niz
+function imeIzMape(mapa, id) {
+  const v = mapa.get(String(id));
+  return (v && v.ime) || '';
+}
+
+//Uporabniško ime za povezavo na javni profil
+function usernameIzMape(mapa, id) {
+  const v = mapa.get(String(id));
+  return (v && v.username) || '';
 }
 
 //Največja dolžina besedila komentarja
@@ -465,9 +480,10 @@ function zapisKomentarja(k, imena, jaz) {
   return {
     id: k._id.toString(),
     nadrejeno: k.parentId ? k.parentId.toString() : null,
-    // Izbrisan komentar z odgovori skrije avtorja
+    // Izbrisan komentar z odgovori skrije avtorja in povezavo na profil
     avtorId: izbrisan ? '' : String(k.authorId), // ključ v mapi ocen ob komentarjih
-    avtor: izbrisan ? '' : (imena.get(String(k.authorId)) || ''),
+    avtor: izbrisan ? '' : imeIzMape(imena, k.authorId),
+    uporabniskoIme: izbrisan ? '' : usernameIzMape(imena, k.authorId),
     besedilo: izbrisan ? '[izbrisano]' : (k.text || ''),
     datum: k.createdAt || null,
     vsec: vsec.length,
@@ -493,7 +509,8 @@ function karticaZapiska(m, avtor, shranjeno, ocena, shranitev) {
     ocena: ocena ? ocena.vrednost : null,
     ocen: ocena ? ocena.stevilo : 0,
     shranitev: shranitev || 0, // koliko uporabnikov ima zapisek shranjen
-    avtor: avtor || m.user || '',
+    avtor: (avtor && avtor.ime) || avtor || m.user || '',
+    uporabniskoIme: (avtor && avtor.username) || m.user || '',
     datum: m.uploadDate || null,
     shranjeno: !!shranjeno
   };
@@ -610,6 +627,30 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
       res.sendFile(
         path.join(__dirname, 'private', 'profil.html')
       );
+    });
+
+    //Javni profil kateregakoli uporabnika; neznano ime vrne 404
+    app.get('/uporabnik/:username', zahtevajStran, async (req, res) => {
+      try {
+        const u = await database.collection('Users').findOne(
+          { username: req.params.username },
+          { projection: { _id: 1 } }
+        );
+
+        if (!u) {
+          return res.status(404).sendFile(
+            path.join(__dirname, 'private', 'uporabnik.html')
+          );
+        }
+
+        // Lastni javni naslov preusmeri na stran Moj profil
+        if (String(u._id) === String(req.session.userId)) return res.redirect('/profil');
+
+        res.sendFile(path.join(__dirname, 'private', 'uporabnik.html'));
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
     });
 
     //Brskanje po zapiskih, samo za prijavljene
@@ -812,6 +853,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           .map(a => ({
             id: a._id.toString(),
             ime: imeAvtorja(a),
+            username: a.username || '',
             fakulteta: typeof a.faculty === 'string' ? a.faculty : '',
             zapiskov: stZapiskov.get(String(a._id)) || 0
           }));
@@ -862,6 +904,54 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         if (!r.matchedCount) return res.status(401).json({ napaka: 'Uporabnik ne obstaja' });
 
         res.json({ ok: true });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    //Javni podatki profila: brez e-pošte, gesla in ostalih zasebnih polj
+    app.get('/api/uporabniki/:username', zahtevajPrijavo, async (req, res) => {
+      try {
+        const jaz = idSeje(req);
+
+        if (!jaz) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+
+        const u = await database.collection('Users').findOne(
+          { username: req.params.username },
+          { projection: { username: 1, name: 1, bio: 1, following: 1 } }
+        );
+
+        if (!u) return res.status(404).json({ napaka: 'Uporabnik ne obstaja' });
+
+        const pogoj = { userId: u._id };
+        const col = database.collection('Materials');
+        const projekcija = {
+          originalName: 1, subject: 1, topic: 1, program: 1, year: 1, fileType: 1,
+          faculty: 1, stopnja: 1, fakulteta: 1, smer: 1, letnik: 1, predmet: 1
+        };
+        const [stevilo, zapiski, stSledilcev, jazU] = await Promise.all([
+          col.countDocuments(pogoj),
+          col.find(pogoj, { projection: projekcija }).sort({ uploadDate: -1 }).limit(60).toArray(),
+          // Sledilci so uporabniki, ki imajo tega v polju following
+          database.collection('Users').countDocuments({ following: u._id }),
+          database.collection('Users').findOne({ _id: jaz }, { projection: { following: 1 } })
+        ]);
+        const ocene = await ocenaZapiska(zapiski.map(m => m._id));
+        const following = Array.isArray(u.following) ? u.following : [];
+
+        res.json({
+          id: u._id.toString(),
+          username: u.username,
+          ime: imeAvtorja(u),
+          bio: typeof u.bio === 'string' ? u.bio : '',
+          sledilci: stSledilcev,
+          sledi: following.filter(x => ObjectId.isValid(String(x))).length,
+          stevilo,
+          zapiski: zapiski.map(m => karticaProfila(m, ocene.get(String(m._id)))),
+          svoj: String(u._id) === String(jaz),
+          sledim: (jazU?.following || []).some(x => String(x) === String(u._id))
+        });
       } catch (e) {
         console.error(e);
         res.status(500).json({ napaka: 'Napaka strežnika' });
@@ -934,7 +1024,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           obvestila: seznam.map(n => ({
             id: n._id.toString(),
             materialId: String(n.materialId),
-            avtor: imena.get(String(n.authorId)) || '',
+            avtor: imeIzMape(imena, n.authorId),
             naslov: naslovi.get(String(n.materialId)) || 'Zapisek',
             datum: n.createdAt,
             prebrano: !!n.read
@@ -1311,6 +1401,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         //Lastnik nima gumba za oceno; prejšnja ocena napolni okno
         kartica.svoj = String(m.userId) === String(req.session.userId);
         kartica.avtorId = String(m.userId);
+        kartica.uporabniskoIme = usernameIzMape(imena, m.userId) || m.user || '';
         kartica.sledim = (jaz?.following || []).some(x => String(x) === String(m.userId));
         kartica.moja = moja ? { zvezdice: moja.stars, besedilo: moja.text } : null;
         // Surova veriga za obrazec urejanja; kartica sama je ne potrebuje
@@ -1522,7 +1613,8 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
         res.json(seznam.map(o => ({
           zvezdice: o.stars,
-          avtor: imena.get(String(o.userId)) || '',
+          avtor: imeIzMape(imena, o.userId),
+          uporabniskoIme: usernameIzMape(imena, o.userId),
           datum: o.createdAt,
           besedilo: o.text || ''
         })));

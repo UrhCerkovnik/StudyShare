@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StudyShare – Profil</title>
+  <link rel="stylesheet" href="/main.css">
+</head>
+<body class="stran profil">
+
+  <!-- Glava: logotip, iskanje, nalaganje in avatar -->
+  <header class="glava">
+    <a class="znamka" href="/main" aria-label="StudyShare domov">
+      <span class="logo logo-majhen" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4H10a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H3.5A1.5 1.5 0 0 1 2 16.5z"/><path d="M22 5.5A1.5 1.5 0 0 0 20.5 4H14a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6.5a1.5 1.5 0 0 0 1.5-1.5z"/></svg>
+      </span>
+      <span class="znamka-ime">StudyShare</span>
+    </a>
+
+    <form class="glava-iskanje" action="/zapiski" role="search">
+      <div class="iskalno-polje">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" name="q" placeholder="Išči po predmetih, zapiskih ali ključnih besedah" aria-label="Iskanje">
+      </div>
+    </form>
+
+    <div class="glava-desno">
+      <a class="gumb gumb-glavni" href="/main#nalozi">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+        Naloži zapiske
+      </a>
+
+      <div class="uporabnik">
+        <a class="avatar" id="avatar" href="/profil" aria-label="Moj profil">?</a>
+        <button type="button" class="avatar-gumb" id="avatarGumb" aria-haspopup="menu" aria-expanded="false" aria-controls="meni" aria-label="Uporabniški meni">
+          <svg class="puscica" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="meni" id="meni" role="menu" hidden>
+          <p class="meni-ime" id="ime"></p>
+          <a class="meni-gumb" role="menuitem" href="/profil">Moj profil</a>
+          <button type="button" class="meni-gumb" id="odjava" role="menuitem">Odjava</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="vsebina">
+    <nav class="drobtine" aria-label="Pot">
+      <a href="/zapiski">Zapiski</a>
+      <span aria-hidden="true">›</span>
+      <span aria-current="page" id="drobtina">Profil</span>
+    </nav>
+
+    <!-- Kartica javnega profila: slika (začetnice), opis in števci -->
+    <section class="profil-kartica" aria-labelledby="imePrikaz">
+      <span class="avatar avatar-velik" id="avatarVelik">?</span>
+      <div class="profil-telo">
+        <h1 id="imePrikaz">…</h1>
+        <p class="profil-vloga" id="uporabnisko"></p>
+        <p class="profil-bio" id="bio"></p>
+      </div>
+      <div class="profil-desno" id="profilDesno">
+        <div class="statistika">
+          <div class="stat">
+            <strong id="stZapiskov">0</strong>
+            <span>Naloženih<br>zapiskov</span>
+          </div>
+          <div class="stat">
+            <strong id="stSledilci">0</strong>
+            <span>Sledilcev</span>
+          </div>
+          <div class="stat">
+            <strong id="stSledi">0</strong>
+            <span>Sledi</span>
+          </div>
+        </div>
+        <!-- Preklop sledenja; na lastnem profilu je skrit -->
+        <button type="button" class="gumb gumb-obroba" id="slediGumb" hidden aria-pressed="false">Sledi</button>
+      </div>
+    </section>
+
+    <h2 class="javni-naslov" id="zapiskiNaslov">Zapiski</h2>
+    <div id="panelZapiski"></div>
+  </main>
+
+  <footer class="noga">
+    <span class="noga-ime">StudyShare</span>
+    <nav class="noga-povezave" aria-label="Noga">
+      <a href="#">Smernice skupnosti</a>
+      <a href="#">Pomoč</a>
+    </nav>
+  </footer>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+    //Uporabniško ime je zadnji del naslova /uporabnik/:username
+    const username = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
+    let profil = null;
+
+    //Beseda ob številu ocen
+    function ocenBeseda(n) {
+      const e = n % 100, d = n % 10;
+      if ((e < 10 || e > 20) && d === 1) return 'ocena';
+      if ((e < 10 || e > 20) && d === 2) return 'oceni';
+      if ((e < 10 || e > 20) && (d === 3 || d === 4)) return 'ocene';
+      return 'ocen';
+    }
+
+    //Prvi črki imena, kadar uporabnik nima slike
+    function zacetnice(ime) {
+      const deli = String(ime || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
+      return deli.map(d => d.charAt(0).toUpperCase()).join('') || '?';
+    }
+
+    //Kartica zapiska; klik odpre stran s predogledom
+    function kartica(m) {
+      const tip = ['pdf', 'png', 'jpg'].includes(m.tip) ? m.tip : 'pdf';
+      const clanek = document.createElement('a');
+      clanek.className = 'kartica-zapiska kartica-' + tip;
+      clanek.href = '/zapiski/' + encodeURIComponent(m.id);
+
+      const vrh = document.createElement('div');
+      vrh.className = 'kartica-vrh';
+      const ikona = document.createElement('span');
+      ikona.className = 'ikona ikona-' + tip;
+      ikona.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+      const znacka = document.createElement('span');
+      znacka.className = 'znacka znacka-' + tip;
+      znacka.textContent = tip.toUpperCase();
+      vrh.append(ikona, znacka);
+
+      const naslov = document.createElement('h3');
+      naslov.textContent = m.naslov || '';
+      clanek.append(vrh, naslov);
+
+      if (m.predmet) {
+        const predmet = document.createElement('span');
+        predmet.className = 'predmet-oznaka';
+        predmet.textContent = m.predmet;
+        clanek.append(predmet);
+      }
+      if (m.tema) {
+        const tema = document.createElement('p');
+        tema.className = 'tema';
+        tema.textContent = m.tema;
+        clanek.append(tema);
+      }
+
+      const ocena = document.createElement('span');
+      ocena.className = 'ocena-mini';
+      const zvezda = document.createElement('span');
+      zvezda.className = 'zvezda';
+      zvezda.textContent = '★';
+      ocena.append(zvezda);
+      if (m.ocena) {
+        ocena.append(document.createTextNode(' ' + m.ocena + ' '));
+        const st = document.createElement('span');
+        st.className = 'ocena-st';
+        st.textContent = '(' + m.ocen + ' ' + ocenBeseda(m.ocen) + ')';
+        ocena.append(st);
+      } else {
+        ocena.append(document.createTextNode(' –'));
+      }
+      clanek.append(ocena);
+
+      return clanek;
+    }
+
+    //Nariše kartice ali prazno sporočilo
+    function narisiSeznam(panel, seznam, prazno) {
+      panel.replaceChildren();
+      if (!seznam.length) {
+        const p = document.createElement('p');
+        p.className = 'prazen';
+        p.textContent = prazno;
+        panel.append(p);
+        return;
+      }
+      const mreza = document.createElement('div');
+      mreza.className = 'mreza';
+      seznam.forEach(m => mreza.append(kartica(m)));
+      panel.append(mreza);
+    }
+
+    //Napis in poln gumb: Sledi ali Slediš; lastniku gumba ni
+    function nastaviSledi(sledim) {
+      const gumb = el('slediGumb');
+      const svoj = !profil || profil.svoj;
+      gumb.hidden = svoj;
+      gumb.disabled = svoj;
+      gumb.classList.toggle('sledis', !!sledim && !svoj);
+      gumb.textContent = sledim ? 'Slediš' : 'Sledi';
+      gumb.setAttribute('aria-pressed', String(!!sledim && !svoj));
+    }
+
+    //Vpiše javne podatke profila
+    function prikazi(p) {
+      profil = p;
+      // Lastni profil nima gumba za sledenje; odpre se stran Moj profil
+      if (p.svoj) { location.href = '/profil'; return; }
+      const crke = zacetnice(p.ime);
+      document.title = (p.ime || p.username || 'Profil') + ' – StudyShare';
+      el('drobtina').textContent = p.ime || p.username || 'Profil';
+      el('imePrikaz').textContent = p.ime || p.username || '';
+      el('uporabnisko').textContent = '@' + (p.username || '');
+      el('avatarVelik').textContent = crke;
+      el('bio').textContent = p.bio || 'Opis še ni vpisan.';
+      el('stZapiskov').textContent = p.stevilo;
+      el('stSledilci').textContent = p.sledilci;
+      el('stSledi').textContent = p.sledi;
+      nastaviSledi(!!p.sledim);
+      narisiSeznam(el('panelZapiski'), p.zapiski || [], 'Uporabnik še ni naložil zapiskov.');
+    }
+
+    //Neznan uporabnik: sporočilo namesto kartice, brez števcev in gumba Sledi
+    function niNajden() {
+      document.title = 'Uporabnik ne obstaja – StudyShare';
+      el('imePrikaz').textContent = 'Uporabnik ne obstaja';
+      el('bio').textContent = 'Profil s tem uporabniškim imenom ne obstaja.';
+      el('profilDesno').hidden = true;
+      el('zapiskiNaslov').hidden = true;
+      el('slediGumb').hidden = true;
+      el('panelZapiski').replaceChildren();
+    }
+
+    //Meni ob avatarju
+    const avatarGumb = el('avatarGumb');
+    const meni = el('meni');
+    function odpriMeni(odpri) {
+      meni.hidden = !odpri;
+      avatarGumb.setAttribute('aria-expanded', String(odpri));
+    }
+    avatarGumb.addEventListener('click', (e) => {
+      e.stopPropagation();
+      odpriMeni(meni.hidden);
+    });
+    document.addEventListener('click', (e) => {
+      if (!meni.contains(e.target)) odpriMeni(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') odpriMeni(false);
+    });
+    el('odjava').addEventListener('click', async () => {
+      await fetch('/api/logout', { method: 'POST' });
+      location.href = '/';
+    });
+
+    //Ime prijavljenega v glavi
+    fetch('/api/me').then(r => r.ok ? r.json() : null).then(u => {
+      if (!u) return;
+      const ime = (typeof u.name === 'string' && u.name.trim()) ? u.name.trim() : u.username;
+      el('ime').textContent = ime;
+      el('avatar').textContent = ime.charAt(0).toUpperCase();
+    });
+
+    //Preklop sledenja temu uporabniku; ista pot kot na strani zapiska
+    el('slediGumb').addEventListener('click', async () => {
+      const gumb = el('slediGumb');
+      if (!profil?.id || profil.svoj) return;
+      gumb.disabled = true;
+      try {
+        const r = await fetch('/api/uporabniki/' + encodeURIComponent(profil.id) + '/sledi', { method: 'POST' });
+        if (r.status === 401) { location.href = '/'; return; }
+        const pod = await r.json().catch(() => ({}));
+        if (!r.ok) return;
+        const prej = !!profil.sledim;
+        profil.sledim = !!pod.sledim;
+        if (profil.sledim !== prej) {
+          profil.sledilci = Math.max(0, (profil.sledilci || 0) + (profil.sledim ? 1 : -1));
+          el('stSledilci').textContent = profil.sledilci;
+        }
+        nastaviSledi(profil.sledim);
+      } finally {
+        if (!profil?.svoj) gumb.disabled = false;
+      }
+    });
+
+    //Naloži javni profil; 404 pokaže sporočilo
+    fetch('/api/uporabniki/' + encodeURIComponent(username))
+      .then(r => {
+        if (r.status === 401) { location.href = '/'; return null; }
+        if (r.status === 404) { niNajden(); return null; }
+        if (!r.ok) throw new Error();
+        return r.json();
+      })
+      .then(p => { if (p) prikazi(p); })
+      .catch(() => { el('bio').textContent = 'Profila ni mogoče naložiti.'; });
+  </script>
+  <script src="/obvestila.js"></script>
+</body>
+</html>
