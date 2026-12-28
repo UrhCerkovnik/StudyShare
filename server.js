@@ -167,6 +167,8 @@ async function zagonBaze() {
   // Štetje sledilcev in shranjenih zapiskov.
   await database.collection('Users').createIndex({ following: 1 });
   await database.collection('Users').createIndex({ saved: 1 });
+  // Seznam administratorjev in preverjanje vloge ob vsaki zahtevi.
+  await database.collection('Users').createIndex({ admin: 1 });
 
   await uskladiOceneZapiskov();
 
@@ -175,6 +177,11 @@ async function zagonBaze() {
     { userId: 1, tip: 1, ciljId: 1 },
     { unique: true }
   );
+  // Odprte prijave za admin stran, združene po predmetu.
+  await database.collection('Reports').createIndex({ stanje: 1, createdAt: -1 });
+  await database.collection('Reports').createIndex({ tip: 1, ciljId: 1, stanje: 1 });
+  // Skriti odstranjeni zapiski na seznamih, razvrščenih po datumu.
+  await database.collection('Materials').createIndex({ odstranjen: 1, uploadDate: -1 });
 
   console.log('Kolekcije in indeksi pripravljeni');
 
@@ -378,7 +385,8 @@ function jeApi(req) {
 }
 
 function posljiNapakoHtml(res, koda) {
-  res.status(koda).sendFile(path.join(__dirname, 'private', koda === 404 ? '404.html' : '500.html'));
+  const stran = koda === 404 ? '404.html' : koda === 403 ? '403.html' : '500.html';
+  res.status(koda).sendFile(path.join(__dirname, 'private', stran));
 }
 
 // ==========================================
@@ -429,6 +437,71 @@ function idSeje(req) {
   return ObjectId.isValid(req.session.userId)
     ? new ObjectId(req.session.userId)
     : null;
+}
+
+// Zapiski, ki jih admin ni odstranil; lastnik vidi svoje tudi po odstranitvi.
+const NI_ODSTRANJEN = { odstranjen: { $ne: true } };
+
+// Odprte prijave; stari zapisi brez polja stanje štejejo kot odprti.
+const ODPRTA_PRIJAVA = { $or: [{ stanje: 'odprta' }, { stanje: { $exists: false } }] };
+
+const RAZLOGI_PRIJAVE = {
+  neprimerno: 'Neprimerna vsebina',
+  avtorske: 'Kršitev avtorskih pravic',
+  napacno: 'Napačni ali zavajajoči podatki',
+  drugo: 'Drugo'
+};
+
+// Vloga samo iz baze, nikoli iz seje ali predpomnilnika.
+async function jeAdmin(uid) {
+  if (!uid) return false;
+
+  const u = await database.collection('Users').findOne(
+    { _id: uid },
+    { projection: { admin: 1 } }
+  );
+
+  return !!(u && u.admin === true);
+}
+
+async function zahtevajAdmin(req, res, next) {
+  try {
+    const uid = idSeje(req);
+
+    if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+    if (!(await jeAdmin(uid))) return res.status(403).json({ napaka: 'Nimate dovoljenja' });
+
+    next();
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ napaka: 'Napaka strežnika' });
+  }
+}
+
+function zVidnimi(pogoj) {
+  if (!pogoj || !Object.keys(pogoj).length) return { ...NI_ODSTRANJEN };
+  return { $and: [pogoj, NI_ODSTRANJEN] };
+}
+
+function razlogIzPrijava(prijave) {
+  const deli = [];
+
+  for (const p of prijave) {
+    const r = RAZLOGI_PRIJAVE[p.razlog] || p.razlog || '';
+    const b = typeof p.besedilo === 'string' ? p.besedilo.trim() : '';
+    const t = b ? (r ? r + ': ' + b : b) : r;
+
+    if (t && !deli.includes(t)) deli.push(t);
+  }
+
+  return deli.join('; ').slice(0, 500);
+}
+
+async function resiPrijave(tip, ciljId, stanje) {
+  await database.collection('Reports').updateMany(
+    { $and: [{ tip, ciljId }, ODPRTA_PRIJAVA] },
+    { $set: { stanje, resenoOb: new Date() } }
+  );
 }
 
 //Povprečna ocena kot število z eno decimalko; sicer pomišljaj
@@ -560,7 +633,7 @@ async function steviloShranjenih(idji) {
 //Povprečje vseh ocen na zapiskih avtorja; brez ocen je null
 async function povprecjeAvtorja(userId) {
   const [v] = await database.collection('Materials').aggregate([
-    { $match: { userId } },
+    { $match: { userId, ...NI_ODSTRANJEN } },
     { $lookup: { from: 'Ratings', localField: '_id', foreignField: 'materialId', as: 'o' } },
     { $unwind: '$o' },
     { $group: { _id: null, povprecje: { $avg: '$o.stars' } } }
@@ -636,7 +709,9 @@ const DOLZINA_KOMENTARJA = 2000;
 function zapisKomentarja(k, imena, jaz) {
   const vsec = (k.likes || []).map(x => x.toString());
   const nevsec = (k.dislikes || []).map(x => x.toString());
-  const izbrisan = !!k.izbrisan;
+  const odstranjen = !!k.odstranjen;
+  const izbrisan = !!k.izbrisan || odstranjen;
+  const razlog = typeof k.razlogOdstranitve === 'string' ? k.razlogOdstranitve : '';
 
   return {
     id: k._id.toString(),
@@ -645,7 +720,9 @@ function zapisKomentarja(k, imena, jaz) {
     avtorId: izbrisan ? '' : String(k.authorId), // ključ v mapi ocen ob komentarjih
     avtor: izbrisan ? '' : imeIzMape(imena, k.authorId),
     uporabniskoIme: izbrisan ? '' : usernameIzMape(imena, k.authorId),
-    besedilo: izbrisan ? '[izbrisano]' : (k.text || ''),
+    besedilo: odstranjen
+      ? ('Ta komentar je bil odstranjen zaradi prijave. Razlog: ' + (razlog || '–'))
+      : izbrisan ? '[izbrisano]' : (k.text || ''),
     datum: k.createdAt || null,
     vsec: vsec.length,
     nevsec: nevsec.length,
@@ -687,7 +764,8 @@ function karticaProfila(m, ocena) {
     tema: sol.tema,
     tip: oznakaDatoteke(m.fileType),
     ocena: ocena ? ocena.vrednost : null,
-    ocen: ocena ? ocena.stevilo : 0
+    ocen: ocena ? ocena.stevilo : 0,
+    odstranjen: !!m.odstranjen
   };
 }
 
@@ -838,10 +916,37 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     });
 
     //Stran enega zapiska; predogled bere obstoječo pot datoteke
-    app.get('/zapiski/:id', zahtevajStran, (req, res) => {
+    app.get('/zapiski/:id', zahtevajStran, async (req, res) => {
       if (!ObjectId.isValid(req.params.id)) return res.redirect('/zapiski');
 
-      res.sendFile(path.join(__dirname, 'private', 'zapisek.html'));
+      try {
+        const m = await database.collection('Materials').findOne(
+          { _id: new ObjectId(req.params.id) },
+          { projection: { userId: 1, odstranjen: 1 } }
+        );
+
+        // Odstranjen zapisek je za druge 404; lastnik vidi obvestilo z razlogom.
+        if (!m || (m.odstranjen && String(m.userId) !== String(req.session.userId))) {
+          return posljiNapakoHtml(res, 404);
+        }
+
+        res.sendFile(path.join(__dirname, 'private', 'zapisek.html'));
+      } catch (e) {
+        console.error(e);
+        posljiNapakoHtml(res, 500);
+      }
+    });
+
+    // Admin stran samo za administratorje iz baze; ostali dobijo 403.
+    app.get('/admin', zahtevajStran, async (req, res) => {
+      try {
+        if (!(await jeAdmin(idSeje(req)))) return posljiNapakoHtml(res, 403);
+
+        res.sendFile(path.join(__dirname, 'private', 'admin.html'));
+      } catch (e) {
+        console.error(e);
+        posljiNapakoHtml(res, 500);
+      }
     });
 
     // ==========================================
@@ -963,6 +1068,14 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
         if (!u) return res.status(401).json({ napaka: 'Uporabnik ne obstaja' });
 
+        // Zadnji admin ne sme izginiti, sicer ni več nikogar za moderacijo.
+        if (u.admin === true) {
+          const n = await database.collection('Users').countDocuments({ admin: true });
+          if (n <= 1) {
+            return res.status(400).json({ napaka: 'Zadnji administrator ne more izbrisati računa' });
+          }
+        }
+
         const potrditev = String(req.body.potrditev || '');
         const gesloOk = potrditev && await bcrypt.compare(potrditev, u.passwordHash);
 
@@ -1002,7 +1115,8 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         });
       }
 
-      res.json(u);
+      // Odjemalec rabi samo zastavico za povezavo; urejanje admin ni tu.
+      res.json({ ...u, admin: u.admin === true });
     });
 
     //Profil: ime, fakulteta, opis, statistika, lastni in shranjeni zapiski
@@ -1029,14 +1143,15 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         const users = database.collection('Users');
         const projekcija = {
           originalName: 1, subject: 1, topic: 1, program: 1, year: 1, fileType: 1,
-          faculty: 1, stopnja: 1, fakulteta: 1, smer: 1, letnik: 1, predmet: 1
+          faculty: 1, stopnja: 1, fakulteta: 1, smer: 1, letnik: 1, predmet: 1,
+          odstranjen: 1, razlogOdstranitve: 1
         };
         //Manjkajoči zapiski se ne vrnejo, zato števec ujema kartice
         const [stevilo, zapiski, najdeni, povprecje, stSledilcev, avtorji, stevila] = await Promise.all([
           col.countDocuments(pogoj),
           col.find(pogoj, { projection: projekcija }).sort({ uploadDate: -1 }).limit(60).toArray(),
           savedIdji.length
-            ? col.find({ _id: { $in: savedIdji } }, { projection: projekcija }).toArray()
+            ? col.find(zVidnimi({ _id: { $in: savedIdji } }), { projection: projekcija }).toArray()
             : [],
           povprecjeAvtorja(id),
           // Sledilci so uporabniki, ki imajo tega v polju following
@@ -1049,7 +1164,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
             : [],
           following.length
             ? col.aggregate([
-              { $match: { userId: { $in: following } } },
+              { $match: { userId: { $in: following }, ...NI_ODSTRANJEN } },
               { $group: { _id: '$userId', n: { $sum: 1 } } }
             ]).toArray()
             : []
@@ -1140,7 +1255,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
         if (!u) return res.status(404).json({ napaka: 'Uporabnik ne obstaja' });
 
-        const pogoj = { userId: u._id };
+        const pogoj = zVidnimi({ userId: u._id });
         const col = database.collection('Materials');
         const projekcija = {
           originalName: 1, subject: 1, topic: 1, program: 1, year: 1, fileType: 1,
@@ -1224,16 +1339,20 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
 
         const col = database.collection('Notifications');
-        const [seznam, neprebranih] = await Promise.all([
-          col.find({ userId: uid }).sort({ createdAt: -1 }).limit(10).toArray(),
-          col.countDocuments({ userId: uid, read: false })
-        ]);
-        const imena = await imenaAvtorjev(seznam.map(n => ({ userId: n.authorId })));
-        const gradiva = await database.collection('Materials').find(
-          { _id: { $in: seznam.map(n => n.materialId).filter(Boolean) } },
-          { projection: { originalName: 1 } }
-        ).toArray();
+        const vsa = await col.find({ userId: uid }).sort({ createdAt: -1 }).limit(40).toArray();
+        const idjiM = vsa.map(n => n.materialId).filter(Boolean);
+        const gradiva = idjiM.length
+          ? await database.collection('Materials').find(
+            zVidnimi({ _id: { $in: idjiM } }),
+            { projection: { originalName: 1 } }
+          ).toArray()
+          : [];
         const naslovi = new Map(gradiva.map(m => [String(m._id), m.originalName || 'Zapisek']));
+        // Obvestila odstranjenih zapiskov skrijemo; štejemo samo vidna.
+        const vidna = vsa.filter(n => naslovi.has(String(n.materialId)));
+        const seznam = vidna.slice(0, 10);
+        const neprebranih = vidna.filter(n => !n.read).length;
+        const imena = await imenaAvtorjev(seznam.map(n => ({ userId: n.authorId })));
 
         res.json({
           neprebranih,
@@ -1295,7 +1414,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         if (!following.length) return res.json({ sledim: false, zapiski: [] });
 
         const seznam = await database.collection('Materials')
-          .find({ userId: { $in: following } })
+          .find(zVidnimi({ userId: { $in: following } }))
           .sort({ uploadDate: -1 })
           .limit(6)
           .toArray();
@@ -1507,7 +1626,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           });
         }
 
-        const pogoj = klavzule.length ? { $and: klavzule } : {};
+        const pogoj = zVidnimi(klavzule.length ? { $and: klavzule } : {});
         //Razvrstitev po shranjenem povprečju; zapiski brez ocene (0) so na koncu
         const poOceni = String(req.query.sort || '') === 'ocena';
 
@@ -1561,6 +1680,13 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
 
         const uid = idSeje(req);
+        const svoj = String(m.userId) === String(req.session.userId);
+
+        // Odstranjen zapisek vidi samo lastnik, z razlogom in brez datoteke.
+        if (m.odstranjen && !svoj) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
         // Ogled zapišemo v opened in hkrati označimo obvestilo tega zapiska
         const [imena, shranjeni, ocene, shranitve, moja, jaz] = await Promise.all([
           imenaAvtorjev([m]),
@@ -1594,7 +1720,9 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         );
 
         //Lastnik nima gumba za oceno; prejšnja ocena napolni okno
-        kartica.svoj = String(m.userId) === String(req.session.userId);
+        kartica.svoj = svoj;
+        kartica.odstranjen = !!m.odstranjen;
+        kartica.razlogOdstranitve = m.odstranjen ? (m.razlogOdstranitve || '') : '';
         kartica.avtorId = String(m.userId);
         kartica.uporabniskoIme = usernameIzMape(imena, m.userId) || m.user || '';
         kartica.sledim = (jaz?.following || []).some(x => String(x) === String(m.userId));
@@ -1624,10 +1752,11 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         const mid = new ObjectId(req.params.id);
         const m = await database.collection('Materials').findOne(
           { _id: mid },
-          { projection: { userId: 1 } }
+          { projection: { userId: 1, odstranjen: 1 } }
         );
 
         if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        if (m.odstranjen) return res.status(403).json({ napaka: 'Odstranjenega zapiska ni mogoče urejati' });
         // Urejanje je dovoljeno samo avtorju
         if (String(m.userId) !== String(uid)) {
           return res.status(403).json({ napaka: 'Zapisek lahko ureja samo avtor' });
@@ -1719,10 +1848,11 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         const mid = new ObjectId(req.params.id);
         const obstaja = await database.collection('Materials').findOne(
           { _id: mid },
-          { projection: { _id: 1 } }
+          { projection: { _id: 1, odstranjen: 1 } }
         );
 
         if (!obstaja) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        if (obstaja.odstranjen) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
 
         const users = database.collection('Users');
         // $ne na polju saved pomeni, da id-ja v seznamu še ni
@@ -1761,10 +1891,11 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         const materialId = new ObjectId(req.params.id);
         const m = await database.collection('Materials').findOne(
           { _id: materialId },
-          { projection: { userId: 1 } }
+          { projection: { userId: 1, odstranjen: 1 } }
         );
 
         if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        if (m.odstranjen) return res.status(403).json({ napaka: 'Odstranjenega zapiska ni mogoče oceniti' });
         if (String(m.userId) === String(uid)) {
           return res.status(403).json({ napaka: 'Svojega zapiska ne morete oceniti' });
         }
@@ -1802,8 +1933,19 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
         }
 
+        const materialId = new ObjectId(req.params.id);
+        const m = await database.collection('Materials').findOne(
+          { _id: materialId },
+          { projection: { userId: 1, odstranjen: 1 } }
+        );
+
+        if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        if (m.odstranjen && String(m.userId) !== String(req.session.userId)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
         const seznam = await database.collection('Ratings')
-          .find({ materialId: new ObjectId(req.params.id) })
+          .find({ materialId })
           .sort({ createdAt: -1 })
           .toArray();
         const imena = await imenaAvtorjev(seznam.map(o => ({ userId: o.userId })));
@@ -1829,6 +1971,16 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         }
 
         const materialId = new ObjectId(req.params.id);
+        const m = await database.collection('Materials').findOne(
+          { _id: materialId },
+          { projection: { userId: 1, odstranjen: 1 } }
+        );
+
+        if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        if (m.odstranjen && String(m.userId) !== String(req.session.userId)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
         const [seznam, ocene] = await Promise.all([
           database.collection('Comments').find({ materialId }).sort({ createdAt: 1 }).toArray(),
           //Mapa userId -> zvezdice za zvezdice ob imenu v komentarjih
@@ -1870,10 +2022,13 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         const materialId = new ObjectId(req.params.id);
         const obstaja = await database.collection('Materials').findOne(
           { _id: materialId },
-          { projection: { _id: 1 } }
+          { projection: { _id: 1, odstranjen: 1 } }
         );
 
         if (!obstaja) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        if (obstaja.odstranjen) {
+          return res.status(403).json({ napaka: 'Na odstranjen zapisek ni mogoče komentirati' });
+        }
 
         let parentId = null;
 
@@ -1931,7 +2086,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         const k = await col.findOne({ _id: new ObjectId(req.params.id) });
 
         if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
-        if (k.izbrisan) return res.status(400).json({ napaka: 'Izbrisanega komentarja ni mogoče urejati' });
+        if (k.izbrisan || k.odstranjen) return res.status(400).json({ napaka: 'Izbrisanega komentarja ni mogoče urejati' });
         // Urejanje je dovoljeno samo avtorju
         if (String(k.authorId) !== String(uid)) {
           return res.status(403).json({ napaka: 'Komentar lahko ureja samo avtor' });
@@ -2019,16 +2174,16 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         if (tip === 'zapisek') {
           const m = await database.collection('Materials').findOne(
             { _id: ciljId },
-            { projection: { userId: 1 } }
+            { projection: { userId: 1, odstranjen: 1 } }
           );
-          if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+          if (!m || m.odstranjen) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
           lastnik = m.userId;
         } else {
           const k = await database.collection('Comments').findOne(
             { _id: ciljId },
-            { projection: { authorId: 1 } }
+            { projection: { authorId: 1, odstranjen: 1, izbrisan: 1 } }
           );
-          if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+          if (!k || k.odstranjen || k.izbrisan) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
           lastnik = k.authorId;
         }
 
@@ -2043,6 +2198,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
             ciljId,
             razlog,
             besedilo,
+            stanje: 'odprta',
             createdAt: new Date()
           });
         } catch (e) {
@@ -2075,9 +2231,12 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
         const col = database.collection('Comments');
         const id = new ObjectId(req.params.id);
-        const k = await col.findOne({ _id: id }, { projection: { _id: 1 } });
+        const k = await col.findOne({ _id: id }, { projection: { _id: 1, odstranjen: 1, izbrisan: 1 } });
 
         if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+        if (k.odstranjen || k.izbrisan) {
+          return res.status(400).json({ napaka: 'Tega komentarja ni mogoče oceniti' });
+        }
 
         const jaz = uid.toString();
         const polje = glas === 'vsec' ? 'likes' : 'dislikes';
@@ -2117,6 +2276,10 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         });
 
         if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        // Odstranjen zapisek: datoteka ostane v GridFS, a je nihče ne prenese.
+        if (m.odstranjen) {
+          return res.status(403).json({ napaka: 'Zapisek je bil odstranjen' });
+        }
 
         // Stari zapiski so imeli datoteko na disku; brez GridFS je ni mogoče obnoviti.
         const idDatoteke = m.gridFsId;
@@ -2159,6 +2322,256 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
       } catch (e) {
         console.error(e);
         if (!res.headersSent) res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    // ==========================================
+    // ADMINISTRACIJA
+    // ==========================================
+
+    // Odprte prijave, združene po zapisku ali komentarju.
+    app.get('/api/admin/prijave', zahtevajPrijavo, zahtevajAdmin, async (req, res) => {
+      try {
+        const prijave = await database.collection('Reports')
+          .find(ODPRTA_PRIJAVA)
+          .sort({ createdAt: -1 })
+          .toArray();
+        const skupine = new Map();
+
+        for (const p of prijave) {
+          const kljuc = p.tip + ':' + String(p.ciljId);
+          if (!skupine.has(kljuc)) skupine.set(kljuc, []);
+          skupine.get(kljuc).push(p);
+        }
+
+        const zapiskiId = [];
+        const komentarId = [];
+
+        for (const sez of skupine.values()) {
+          if (sez[0].tip === 'komentar') komentarId.push(sez[0].ciljId);
+          else zapiskiId.push(sez[0].ciljId);
+        }
+
+        const komentarji = komentarId.length
+          ? await database.collection('Comments').find({ _id: { $in: komentarId } }).toArray()
+          : [];
+        const mapaK = new Map(komentarji.map(k => [String(k._id), k]));
+
+        for (const k of komentarji) {
+          if (k.materialId) zapiskiId.push(k.materialId);
+        }
+
+        const zapiski = zapiskiId.length
+          ? await database.collection('Materials').find(
+            { _id: { $in: zapiskiId } },
+            { projection: { originalName: 1, userId: 1, odstranjen: 1 } }
+          ).toArray()
+          : [];
+        const mapaZ = new Map(zapiski.map(m => [String(m._id), m]));
+        const izid = [];
+
+        for (const sez of skupine.values()) {
+          const p0 = sez[0];
+          const k = p0.tip === 'komentar' ? mapaK.get(String(p0.ciljId)) : null;
+          const mid = p0.tip === 'komentar' ? k?.materialId : p0.ciljId;
+          const m = mid ? mapaZ.get(String(mid)) : null;
+
+          izid.push({
+            tip: p0.tip,
+            ciljId: String(p0.ciljId),
+            zapisekId: mid ? String(mid) : '',
+            naslov: m ? (m.originalName || 'Zapisek') : 'Vsebina ni več na voljo',
+            povezava: mid ? '/zapiski/' + String(mid) : '',
+            komentar: k ? (k.text || '') : '',
+            odstranjen: p0.tip === 'komentar' ? !!k?.odstranjen : !!m?.odstranjen,
+            stevilo: sez.length,
+            predlogRazloga: razlogIzPrijava(sez),
+            prijave: sez.map(p => ({
+              razlog: RAZLOGI_PRIJAVE[p.razlog] || p.razlog,
+              besedilo: p.besedilo || '',
+              datum: p.createdAt
+            }))
+          });
+        }
+
+        res.json({ skupine: izid });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    // Zavrne vse odprte prijave enega predmeta.
+    app.post('/api/admin/prijave/zavrni', zahtevajPrijavo, zahtevajAdmin, omejitevDejanj, async (req, res) => {
+      try {
+        const tip = String(req.body.tip || '');
+        if (tip !== 'zapisek' && tip !== 'komentar') {
+          return res.status(400).json({ napaka: 'Neveljavna vrsta prijave' });
+        }
+        if (!ObjectId.isValid(req.body.ciljId)) {
+          return res.status(404).json({ napaka: 'Vsebina ne obstaja' });
+        }
+
+        await resiPrijave(tip, new ObjectId(req.body.ciljId), 'zavrnjena');
+        res.json({ ok: true });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    // Odstrani zapisek: ostane v bazi in GridFS, skrit za ostale.
+    app.post('/api/admin/zapiski/:id/odstrani', zahtevajPrijavo, zahtevajAdmin, omejitevDejanj, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
+        const razlog = String(req.body.razlog || '').trim();
+        if (!razlog || razlog.length > 500) {
+          return res.status(400).json({ napaka: 'Vnesite razlog odstranitve (največ 500 znakov)' });
+        }
+
+        const mid = new ObjectId(req.params.id);
+        const m = await database.collection('Materials').findOne({ _id: mid }, { projection: { _id: 1 } });
+        if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+
+        await database.collection('Materials').updateOne(
+          { _id: mid },
+          { $set: {
+            odstranjen: true,
+            razlogOdstranitve: razlog,
+            odstranjenOb: new Date(),
+            odstranilAdmin: uid
+          } }
+        );
+        await resiPrijave('zapisek', mid, 'resena');
+        // Prijave komentarjev tega zapiska niso več odprte, ker zapiska ni več v obtoku.
+        const komentarji = await database.collection('Comments').find(
+          { materialId: mid },
+          { projection: { _id: 1 } }
+        ).toArray();
+        for (const k of komentarji) await resiPrijave('komentar', k._id, 'resena');
+
+        res.json({ ok: true });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    // Odstrani komentar z razlogom; zapis ostane, besedilo se skrije.
+    app.post('/api/admin/komentarji/:id/odstrani', zahtevajPrijavo, zahtevajAdmin, omejitevDejanj, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+        }
+
+        const razlog = String(req.body.razlog || '').trim();
+        if (!razlog || razlog.length > 500) {
+          return res.status(400).json({ napaka: 'Vnesite razlog odstranitve (največ 500 znakov)' });
+        }
+
+        const cid = new ObjectId(req.params.id);
+        const k = await database.collection('Comments').findOne({ _id: cid });
+        if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
+
+        await database.collection('Comments').updateOne(
+          { _id: cid },
+          { $set: {
+            odstranjen: true,
+            razlogOdstranitve: razlog,
+            odstranjenOb: new Date(),
+            odstranilAdmin: uid,
+            likes: [],
+            dislikes: []
+          } }
+        );
+        await resiPrijave('komentar', cid, 'resena');
+        res.json({ ok: true });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    // Iskanje uporabnika po imenu ali e-pošti; brez gesla.
+    app.get('/api/admin/uporabniki', zahtevajPrijavo, zahtevajAdmin, async (req, res) => {
+      try {
+        const q = String(req.query.q || '').trim().slice(0, 80);
+        if (!q) return res.json({ uporabniki: [] });
+
+        const r = ujemanje(q);
+        const seznam = await database.collection('Users').find(
+          { $or: [{ username: r }, { email: r }] },
+          { projection: { username: 1, email: 1, admin: 1 } }
+        ).limit(20).toArray();
+
+        res.json({
+          uporabniki: seznam.map(u => ({
+            id: u._id.toString(),
+            username: u.username || '',
+            email: u.email || '',
+            admin: u.admin === true
+          }))
+        });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    // Trenutni administratorji.
+    app.get('/api/admin/admini', zahtevajPrijavo, zahtevajAdmin, async (req, res) => {
+      try {
+        const seznam = await database.collection('Users').find(
+          { admin: true },
+          { projection: { username: 1, email: 1 } }
+        ).sort({ username: 1 }).toArray();
+
+        res.json({
+          admini: seznam.map(u => ({
+            id: u._id.toString(),
+            username: u.username || '',
+            email: u.email || ''
+          }))
+        });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
+    // Dodelitev ali odvzem admin; klicatelj mora biti admin v bazi.
+    app.post('/api/admin/uporabniki/:id/admin', zahtevajPrijavo, zahtevajAdmin, omejitevDejanj, async (req, res) => {
+      try {
+        const jaz = idSeje(req);
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Uporabnik ne obstaja' });
+        }
+
+        const zeli = req.body.admin === true || req.body.admin === 'true';
+        const cilj = new ObjectId(req.params.id);
+        const users = database.collection('Users');
+        const u = await users.findOne({ _id: cilj }, { projection: { admin: 1 } });
+
+        if (!u) return res.status(404).json({ napaka: 'Uporabnik ne obstaja' });
+
+        // Zadnji admin si vloge ne more odvzeti.
+        if (!zeli && String(cilj) === String(jaz)) {
+          const n = await users.countDocuments({ admin: true });
+          if (n <= 1) {
+            return res.status(400).json({ napaka: 'Zadnji administrator si vloge ne more odvzeti' });
+          }
+        }
+
+        await users.updateOne({ _id: cilj }, { $set: { admin: zeli } });
+        res.json({ ok: true, admin: zeli });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
       }
     });
 

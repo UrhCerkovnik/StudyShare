@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StudyShare – Administracija</title>
+  <link rel="stylesheet" href="/main.css">
+</head>
+<body class="stran profil admin">
+
+  <header class="glava">
+    <a class="znamka" href="/main" aria-label="StudyShare domov">
+      <span class="logo logo-majhen" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4H10a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H3.5A1.5 1.5 0 0 1 2 16.5z"/><path d="M22 5.5A1.5 1.5 0 0 0 20.5 4H14a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6.5a1.5 1.5 0 0 0 1.5-1.5z"/></svg>
+      </span>
+      <span class="znamka-ime">StudyShare</span>
+    </a>
+
+    <form class="glava-iskanje" action="/zapiski" role="search">
+      <div class="iskalno-polje">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" name="q" placeholder="Išči po predmetih, zapiskih ali ključnih besedah" aria-label="Iskanje">
+      </div>
+    </form>
+
+    <div class="glava-desno">
+      <a class="gumb gumb-glavni" href="/main#nalozi">Naloži zapiske</a>
+      <div class="uporabnik">
+        <a class="avatar" id="avatar" href="/profil" aria-label="Moj profil">?</a>
+        <button type="button" class="avatar-gumb" id="avatarGumb" aria-haspopup="menu" aria-expanded="false" aria-controls="meni" aria-label="Uporabniški meni">
+          <svg class="puscica" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="meni" id="meni" role="menu" hidden>
+          <p class="meni-ime" id="ime"></p>
+          <a class="meni-gumb" role="menuitem" href="/profil">Moj profil</a>
+          <a class="meni-gumb" role="menuitem" href="/admin">Administracija</a>
+          <button type="button" class="meni-gumb" id="odjava" role="menuitem">Odjava</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="vsebina">
+    <h1>Administracija</h1>
+    <p class="admin-uvod">Odprte prijave vsebine in upravljanje administratorjev.</p>
+
+    <section class="admin-blok" aria-labelledby="prijaveNaslov">
+      <h2 id="prijaveNaslov">Odprte prijave</h2>
+      <p class="sporocilo sporocilo-napaka" id="prijaveNapaka" role="status"></p>
+      <div id="prijaveSeznam"></div>
+    </section>
+
+    <section class="admin-blok" aria-labelledby="adminiNaslov">
+      <h2 id="adminiNaslov">Administratorji</h2>
+      <form class="admin-iskanje" id="iskanjeUporabnika">
+        <label class="polje">
+          <span class="polje-oznaka">Uporabniško ime ali e-pošta</span>
+          <input type="search" id="iskanjeQ" maxlength="80" required>
+        </label>
+        <button type="submit" class="gumb gumb-glavni">Poišči</button>
+      </form>
+      <p class="sporocilo sporocilo-napaka" id="adminNapaka" role="status"></p>
+      <div id="najdeni"></div>
+      <h3>Trenutni administratorji</h3>
+      <ul class="admin-seznam" id="adminSeznam"></ul>
+    </section>
+  </main>
+
+  <footer class="noga">
+    <span class="noga-ime">StudyShare</span>
+    <nav class="noga-povezave" aria-label="Noga">
+      <a href="/pogoji">Pogoji uporabe</a>
+      <a href="/zasebnost">Zasebnost</a>
+    </nav>
+  </footer>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+
+    function datumSi(v) {
+      const d = new Date(v);
+      if (!v || Number.isNaN(d.getTime())) return '–';
+      return d.toLocaleDateString('sl-SI', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    async function jsonFetch(url, opts) {
+      const r = await fetch(url, opts);
+      if (r.status === 401) { location.href = '/'; return null; }
+      const pod = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(pod.napaka || 'Zahteva ni uspela');
+      return pod;
+    }
+
+    const meni = el('meni');
+    el('avatarGumb').addEventListener('click', (e) => {
+      e.stopPropagation();
+      meni.hidden = !meni.hidden;
+      el('avatarGumb').setAttribute('aria-expanded', String(!meni.hidden));
+    });
+    document.addEventListener('click', (e) => { if (!meni.contains(e.target)) meni.hidden = true; });
+    el('odjava').addEventListener('click', async () => {
+      await fetch('/api/logout', { method: 'POST' });
+      location.href = '/';
+    });
+
+    fetch('/api/me').then(r => {
+      if (r.status === 401) { location.href = '/'; return null; }
+      return r.ok ? r.json() : null;
+    }).then(u => {
+      if (!u) return;
+      const ime = (typeof u.name === 'string' && u.name.trim()) ? u.name.trim() : u.username;
+      el('ime').textContent = ime;
+      el('avatar').textContent = ime.charAt(0).toUpperCase();
+    });
+
+    function narisiPrijave(skupine) {
+      const seznam = el('prijaveSeznam');
+      seznam.replaceChildren();
+      if (!skupine.length) {
+        const p = document.createElement('p');
+        p.className = 'prazen';
+        p.textContent = 'Ni odprtih prijav.';
+        seznam.append(p);
+        return;
+      }
+      for (const s of skupine) {
+        const kartica = document.createElement('article');
+        kartica.className = 'admin-kartica';
+        const glava = document.createElement('p');
+        glava.className = 'admin-meta';
+        glava.textContent = (s.tip === 'komentar' ? 'Komentar' : 'Zapisek') +
+          ' · ' + s.stevilo + (s.stevilo === 1 ? ' prijava' : ' prijave');
+        const naslov = document.createElement('h3');
+        if (s.povezava) {
+          const a = document.createElement('a');
+          a.href = s.povezava;
+          a.textContent = s.naslov || 'Zapisek';
+          naslov.append(a);
+        } else {
+          naslov.textContent = s.naslov || 'Vsebina';
+        }
+        kartica.append(glava, naslov);
+        if (s.komentar) {
+          const k = document.createElement('p');
+          k.className = 'admin-komentar';
+          k.textContent = s.komentar;
+          kartica.append(k);
+        }
+        const ul = document.createElement('ul');
+        ul.className = 'admin-prijave';
+        for (const p of s.prijave) {
+          const li = document.createElement('li');
+          li.textContent = p.razlog + (p.besedilo ? ' — ' + p.besedilo : '') + ' · ' + datumSi(p.datum);
+          ul.append(li);
+        }
+        kartica.append(ul);
+        const razlog = document.createElement('textarea');
+        razlog.rows = 2;
+        razlog.maxLength = 500;
+        razlog.value = s.predlogRazloga || '';
+        razlog.setAttribute('aria-label', 'Razlog odstranitve');
+        const dejanja = document.createElement('div');
+        dejanja.className = 'admin-dejanja';
+        if (s.tip === 'zapisek') {
+          const odstrani = document.createElement('button');
+          odstrani.type = 'button';
+          odstrani.className = 'gumb gumb-glavni';
+          odstrani.textContent = 'Odstrani zapisek';
+          odstrani.addEventListener('click', () => ukrep('/api/admin/zapiski/' + encodeURIComponent(s.ciljId) + '/odstrani', { razlog: razlog.value }));
+          dejanja.append(odstrani);
+        } else {
+          const odstrani = document.createElement('button');
+          odstrani.type = 'button';
+          odstrani.className = 'gumb gumb-glavni';
+          odstrani.textContent = 'Odstrani komentar';
+          odstrani.addEventListener('click', () => ukrep('/api/admin/komentarji/' + encodeURIComponent(s.ciljId) + '/odstrani', { razlog: razlog.value }));
+          dejanja.append(odstrani);
+        }
+        const zavrni = document.createElement('button');
+        zavrni.type = 'button';
+        zavrni.className = 'gumb gumb-obroba';
+        zavrni.textContent = 'Zavrni prijavo';
+        zavrni.addEventListener('click', () => ukrep('/api/admin/prijave/zavrni', { tip: s.tip, ciljId: s.ciljId }));
+        dejanja.append(zavrni);
+        kartica.append(razlog, dejanja);
+        seznam.append(kartica);
+      }
+    }
+
+    async function naloziPrijave() {
+      el('prijaveNapaka').textContent = '';
+      try {
+        const pod = await jsonFetch('/api/admin/prijave');
+        if (pod) narisiPrijave(pod.skupine || []);
+      } catch (e) {
+        el('prijaveNapaka').textContent = e.message;
+      }
+    }
+
+    async function ukrep(url, telo) {
+      el('prijaveNapaka').textContent = '';
+      try {
+        await jsonFetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(telo)
+        });
+        await naloziPrijave();
+      } catch (e) {
+        el('prijaveNapaka').textContent = e.message;
+      }
+    }
+
+    function narisiUporabnike(cilj, seznam, gumbi) {
+      cilj.replaceChildren();
+      if (!seznam.length) {
+        const p = document.createElement('p');
+        p.className = 'prazen';
+        p.textContent = 'Ni zadetkov.';
+        cilj.append(p);
+        return;
+      }
+      for (const u of seznam) {
+        const vrstica = document.createElement('div');
+        vrstica.className = 'admin-uporabnik';
+        const bes = document.createElement('span');
+        bes.textContent = u.username + ' · ' + u.email + (u.admin ? ' · admin' : '');
+        vrstica.append(bes);
+        if (gumbi) {
+          const g = document.createElement('button');
+          g.type = 'button';
+          g.className = 'gumb gumb-obroba';
+          g.textContent = u.admin ? 'Odvzemi admin' : 'Dodeli admin';
+          g.addEventListener('click', () => nastaviAdmin(u.id, !u.admin));
+          vrstica.append(g);
+        }
+        cilj.append(vrstica);
+      }
+    }
+
+    async function naloziAdmine() {
+      try {
+        const pod = await jsonFetch('/api/admin/admini');
+        if (!pod) return;
+        const ul = el('adminSeznam');
+        ul.replaceChildren();
+        for (const u of pod.admini || []) {
+          const li = document.createElement('li');
+          li.textContent = u.username + ' · ' + u.email;
+          ul.append(li);
+        }
+        if (!(pod.admini || []).length) {
+          const li = document.createElement('li');
+          li.textContent = 'Ni administratorjev.';
+          ul.append(li);
+        }
+      } catch (e) {
+        el('adminNapaka').textContent = e.message;
+      }
+    }
+
+    async function nastaviAdmin(id, admin) {
+      el('adminNapaka').textContent = '';
+      try {
+        await jsonFetch('/api/admin/uporabniki/' + encodeURIComponent(id) + '/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ admin })
+        });
+        await naloziAdmine();
+        if (el('iskanjeQ').value.trim()) el('iskanjeUporabnika').requestSubmit();
+      } catch (e) {
+        el('adminNapaka').textContent = e.message;
+      }
+    }
+
+    el('iskanjeUporabnika').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      el('adminNapaka').textContent = '';
+      try {
+        const pod = await jsonFetch('/api/admin/uporabniki?q=' + encodeURIComponent(el('iskanjeQ').value.trim()));
+        if (pod) narisiUporabnike(el('najdeni'), pod.uporabniki || [], true);
+      } catch (err) {
+        el('adminNapaka').textContent = err.message;
+      }
+    });
+
+    naloziPrijave();
+    naloziAdmine();
+  </script>
+  <script src="/obvestila.js"></script>
+</body>
+</html>

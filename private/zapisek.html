@@ -353,6 +353,24 @@
       el('izbrisiGumb').hidden = !pod.svoj;
       el('prijaviGumb').hidden = !!pod.svoj;
 
+      // Lastnik vidi obvestilo namesto vsebine; predogleda ni.
+      if (pod.odstranjen) {
+        el('stanje').hidden = false;
+        el('stanje').textContent = 'Ta zapisek je bil odstranjen zaradi prijave. Razlog: ' + (pod.razlogOdstranitve || '–');
+        el('okvir').hidden = true;
+        el('platno').hidden = true;
+        el('platno').replaceChildren();
+        el('zoom').hidden = true;
+        el('prenesi').hidden = true;
+        document.querySelector('.ogled-vrstica').hidden = true;
+        el('oceniGumb').disabled = true;
+        el('shraniGumb').disabled = true;
+        el('urediGumb').hidden = true;
+        el('prijaviGumb').hidden = true;
+        el('obrazec').hidden = true;
+        return;
+      }
+
       const oznake = el('oznake');
       oznake.replaceChildren();
       (pod.tema || '').split('·').map(s => s.trim()).filter(Boolean).forEach(t => {
