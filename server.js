@@ -1050,20 +1050,24 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
           vnos = await database.collection('Materials').insertOne(gradivo);
 
-          // Eno obvestilo na sledilca: kdo je naložil kateri zapisek
-          const sledilci = await database.collection('Users').find(
-            { following: uporabnik._id },
-            { projection: { _id: 1 } }
-          ).toArray();
+          // Obvestila so ločena: napaka ne sme izbrisati že shranjenega zapiska in datoteke.
+          try {
+            const sledilci = await database.collection('Users').find(
+              { following: uporabnik._id },
+              { projection: { _id: 1 } }
+            ).toArray();
 
-          if (sledilci.length) {
-            await database.collection('Notifications').insertMany(sledilci.map(s => ({
-              userId: s._id,
-              materialId: vnos.insertedId,
-              authorId: uporabnik._id,
-              createdAt: new Date(),
-              read: false
-            })));
+            if (sledilci.length) {
+              await database.collection('Notifications').insertMany(sledilci.map(s => ({
+                userId: s._id,
+                materialId: vnos.insertedId,
+                authorId: uporabnik._id,
+                createdAt: new Date(),
+                read: false
+              })));
+            }
+          } catch (e) {
+            console.error('Obvestil sledilcem ni bilo mogoče poslati:', e);
           }
 
           console.log('Gradivo uspešno shranjeno.');
