@@ -6,7 +6,7 @@ const { zazeniStreznik, ustaviStreznik, vzorecPdf } = require('./pomoc');
 
 // Registracija po združitvi zahteva geslo z vsaj 8 znaki in soglasje.
 const GESLO = 'geslo123';
-function registracija(username, email) {
+function podatkiRegistracije(username, email) {
   return { username, email, password: GESLO, pogoji: true };
 }
 
@@ -27,7 +27,7 @@ describe('StudyShare', () => {
     const agent = request.agent(naslov);
     const registracija = await agent
       .post('/api/register')
-      .send(registracija('testnik', 'testnik@example.com'));
+      .send(podatkiRegistracije('testnik', 'testnik@example.com'));
 
     assert.equal(registracija.status, 200);
     assert.equal(registracija.body.ok, true);
@@ -114,7 +114,7 @@ describe('StudyShare', () => {
     assert.equal(svoja.status, 403);
 
     const drugi = request.agent(naslov);
-    await drugi.post('/api/register').send(registracija('drugi', 'drugi@example.com'));
+    await drugi.post('/api/register').send(podatkiRegistracije('drugi', 'drugi@example.com'));
 
     const ocena = await drugi
       .post('/api/zapiski/' + id + '/ocena')
@@ -130,7 +130,7 @@ describe('StudyShare', () => {
     const id = seznam.body.zapiski[0].id;
 
     const ocenjevalec = request.agent(naslov);
-    await ocenjevalec.post('/api/register').send(registracija('ocenjevalec', 'ocenjevalec@example.com'));
+    await ocenjevalec.post('/api/register').send(podatkiRegistracije('ocenjevalec', 'ocenjevalec@example.com'));
     const ocena = await ocenjevalec
       .post('/api/zapiski/' + id + '/ocena')
       .send({ zvezdice: 5, besedilo: 'Odlični zapiski.' });
