@@ -1595,7 +1595,12 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     app.use((err, req, res, next) => {
       if (res.headersSent) return next(err);
       console.error(err);
-      res.status(err.status || 500).json({ napaka: 'Napaka strežnika' });
+      const koda = Number(err.status || err.statusCode) || 500;
+      // 4xx so napake zahteve, 5xx ostanejo splošna napaka strežnika.
+      if (koda >= 400 && koda < 500) {
+        return res.status(koda).json({ napaka: 'Neveljavna zahteva' });
+      }
+      res.status(500).json({ napaka: 'Napaka strežnika' });
     });
 
     server.listen(port, '0.0.0.0', () => {
