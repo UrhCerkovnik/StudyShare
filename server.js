@@ -8,6 +8,7 @@ const { Server } = require('socket.io');
 const { MongoClient, ObjectId, GridFSBucket } = require('mongodb');
 const session = require('express-session');
 const { MongoStore } = require('connect-mongo');
+const { rateLimit } = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 
 const multer = require('multer');
@@ -26,7 +27,21 @@ const io = new Server(server);
 // Render nastavi PORT; lokalno ostane 3000. Vezava na vsa vmesnika.
 const port = process.env.PORT || 3000;
 app.disable('x-powered-by');
-if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+// Render je pred aplikacijo; omejitev poskusov šteje pravi IP odjemalca.
+app.set('trust proxy', 1);
+
+// Omejitev prijave in registracije proti ugibanju gesel.
+const omejitevPrijave = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    res.status(429).json({
+      napaka: 'Preveč poskusov. Poskusite znova čez nekaj minut.'
+    });
+  }
+});
 
 let database;
 let client;
@@ -575,7 +590,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     // REGISTRACIJA
     // ==========================================
 
-    app.post('/api/register', async (req, res) => {
+    app.post('/api/register', omejitevPrijave, async (req, res) => {
       try {
         const username = (req.body.username || '').trim();
         const email = (req.body.email || '').trim().toLowerCase();
@@ -626,7 +641,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     // PRIJAVA
     // ==========================================
 
-    app.post('/api/login', async (req, res) => {
+    app.post('/api/login', omejitevPrijave, async (req, res) => {
       try {
         const email = (req.body.email || '').trim().toLowerCase();
 
