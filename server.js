@@ -123,8 +123,10 @@ async function zagonBaze() {
     { materialId: 1, userId: 1 },
     { unique: true }
   );
-  // $lookup in seznam mnenj bereta ocene po materialId.
+  // Seznam mnenj bere ocene po materialId, najnovejše prve.
   await database.collection('Ratings').createIndex({ materialId: 1, createdAt: -1 });
+  // Razvrstitev seznama po shranjenem povprečju, brez $lookup ob vsaki zahtevi.
+  await database.collection('Materials').createIndex({ avgRating: -1, uploadDate: -1 });
 
   //Obvestila enega uporabnika (prehod po zvoncu)
   await database.collection('Notifications').createIndex({ userId: 1 });
@@ -134,6 +136,8 @@ async function zagonBaze() {
   // Štetje sledilcev in shranjenih zapiskov.
   await database.collection('Users').createIndex({ following: 1 });
   await database.collection('Users').createIndex({ saved: 1 });
+
+  await uskladiOceneZapiskov();
 
   console.log('Kolekcije in indeksi pripravljeni');
 
@@ -352,6 +356,41 @@ async function ocenaZapiska(idAliSeznam) {
   }
 
   return seznam ? mapa : (mapa.get(String(idAliSeznam)) || null);
+}
+
+// Zapiše surovo povprečje in število ocen na zapisek, da razvrstitev ne rabi $lookup.
+async function osveziOcenoZapiska(materialId) {
+  const [v] = await database.collection('Ratings').aggregate([
+    { $match: { materialId } },
+    { $group: { _id: '$materialId', povprecje: { $avg: '$stars' }, stevilo: { $sum: 1 } } }
+  ]).toArray();
+
+  await database.collection('Materials').updateOne(
+    { _id: materialId },
+    { $set: { avgRating: v ? v.povprecje : 0, ratingCount: v ? v.stevilo : 0 } }
+  );
+}
+
+// Ob zagonu uskladi shranjeno povprečje z zbirko Ratings (stari zapiski).
+async function uskladiOceneZapiskov() {
+  const vrstice = await database.collection('Ratings').aggregate([
+    { $group: { _id: '$materialId', povprecje: { $avg: '$stars' }, stevilo: { $sum: 1 } } }
+  ]).toArray();
+  const zOceno = [];
+
+  for (const v of vrstice) {
+    zOceno.push(v._id);
+    await database.collection('Materials').updateOne(
+      { _id: v._id },
+      { $set: { avgRating: v.povprecje, ratingCount: v.stevilo } }
+    );
+  }
+
+  // Zapiski brez ocen ostanejo na koncu razvrstitve (povprečje 0).
+  await database.collection('Materials').updateMany(
+    zOceno.length ? { _id: { $nin: zOceno } } : {},
+    { $set: { avgRating: 0, ratingCount: 0 } }
+  );
 }
 
 //Koliko uporabnikov ima zapisek v polju saved
@@ -1065,6 +1104,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
             report: [],
             ratings: [],
             avgRating: 0.0,
+            ratingCount: 0,
             comments: [],
 
             uploadDate: new Date()
@@ -1149,7 +1189,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         }
 
         const pogoj = klavzule.length ? { $and: klavzule } : {};
-        //Razvrstitev po povprečju iz zbirke Ratings; zapiski brez ocene so na koncu
+        //Razvrstitev po shranjenem povprečju; zapiski brez ocene (0) so na koncu
         const poOceni = String(req.query.sort || '') === 'ocena';
 
         const [skupaj, shranjeni] = await Promise.all([
@@ -1159,17 +1199,9 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
         const stranOk = Math.min(stran, Math.max(1, Math.ceil(skupaj / naStran) || 1));
         const preskok = (stranOk - 1) * naStran;
-        //Povprečje zvezdic; -1 postavi neocenjene za vse, ki imajo vsaj eno oceno
+        // Shranjeno povprečje; 0 postavi neocenjene za vse, ki imajo vsaj eno oceno
         const seznam = poOceni
-          ? await col.aggregate([
-            { $match: pogoj },
-            { $lookup: { from: 'Ratings', localField: '_id', foreignField: 'materialId', as: '_o' } },
-            { $addFields: { _povp: { $ifNull: [{ $avg: '$_o.stars' }, -1] } } },
-            { $sort: { _povp: -1, uploadDate: -1 } },
-            { $skip: preskok },
-            { $limit: naStran },
-            { $project: { _o: 0, _povp: 0 } }
-          ]).toArray()
+          ? await col.find(pogoj).sort({ avgRating: -1, uploadDate: -1 }).skip(preskok).limit(naStran).toArray()
           : await col.find(pogoj).sort({ uploadDate: -1 }).skip(preskok).limit(naStran).toArray();
         const idjiStrani = seznam.map(m => m._id);
         const [imena, ocene, shranitve] = await Promise.all([
@@ -1330,6 +1362,8 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           if (e.code !== 11000) throw e;
           await database.collection('Ratings').updateOne(filter, { $set: sprememba.$set });
         }
+
+        await osveziOcenoZapiska(materialId);
 
         res.json({
           ocena: await ocenaZapiska(materialId),
