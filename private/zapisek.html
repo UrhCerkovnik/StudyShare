@@ -109,6 +109,8 @@
             <!-- Uredi in Izbriši vidi samo avtor zapiska -->
             <button type="button" class="gumb gumb-obroba" id="urediGumb" hidden>Uredi</button>
             <button type="button" class="gumb gumb-obroba" id="izbrisiGumb" hidden>Izbriši</button>
+            <!-- Prijava tujega zapiska; na lastnem je skrita -->
+            <button type="button" class="gumb-besedilo" id="prijaviGumb" hidden>Prijavi</button>
           </div>
         </div>
         <div class="avtor-blok">
@@ -208,6 +210,36 @@
     </div>
   </dialog>
 
+  <!-- Prijava zapiska ali komentarja: razlog in neobvezno besedilo -->
+  <dialog class="nalaganje" id="prijavaOkno" aria-labelledby="prijavaNaslov">
+    <form class="nalaganje-obrazec" id="prijavaObrazec">
+      <div class="nalaganje-glava">
+        <h2 id="prijavaNaslov">Prijavi vsebino</h2>
+        <button type="button" class="zapri-gumb" id="zapriPrijavo" aria-label="Zapri">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <label class="polje">
+        <span class="polje-oznaka">Razlog</span>
+        <select id="prijavaRazlog" required>
+          <option value="neprimerno">Neprimerna vsebina</option>
+          <option value="avtorske">Kršitev avtorskih pravic</option>
+          <option value="napacno">Napačni ali zavajajoči podatki</option>
+          <option value="drugo">Drugo</option>
+        </select>
+      </label>
+      <label class="polje uredi-polje">
+        <span class="polje-oznaka">Dodatno pojasnilo (neobvezno)</span>
+        <textarea id="prijavaBesedilo" maxlength="500" rows="3"></textarea>
+      </label>
+      <p class="sporocilo sporocilo-napaka" id="prijavaNapaka" role="status"></p>
+      <div class="nalaganje-dejanja">
+        <button type="button" class="gumb-besedilo" id="prekliciPrijavo">Prekliči</button>
+        <button type="submit" class="gumb gumb-glavni" id="prijavaPoslji">Oddaj prijavo</button>
+      </div>
+    </form>
+  </dialog>
+
   <footer class="noga">
     <span class="noga-ime">StudyShare</span>
     <nav class="noga-povezave" aria-label="Noga">
@@ -227,6 +259,9 @@
     };
     // userId -> zvezdice avtorja na tem zapisku
     let oceneAvtorjev = {};
+    // Id prijavljenega uporabnika; Prijavi ni na lastni vsebini
+    let jazId = '';
+    let prijavaCilj = null;
 
     //Prvi črki imena za avatar
     function zacetnice(ime) {
@@ -314,6 +349,7 @@
       // Gumba za urejanje in brisanje samo na lastnem zapisku
       el('urediGumb').hidden = !pod.svoj;
       el('izbrisiGumb').hidden = !pod.svoj;
+      el('prijaviGumb').hidden = !!pod.svoj;
 
       const oznake = el('oznake');
       oznake.replaceChildren();
@@ -364,7 +400,7 @@
       location.href = '/';
     });
 
-    fetch('/api/me').then(r => {
+    const jazNalozen = fetch('/api/me').then(r => {
       if (r.status === 401) { location.href = '/'; return null; }
       return r.ok ? r.json() : null;
     }).then(u => {
@@ -373,6 +409,7 @@
       el('ime').textContent = ime;
       el('avatar').textContent = ime.charAt(0).toUpperCase();
       el('mojAvatar').textContent = zacetnice(ime);
+      jazId = String(u._id || '');
     });
 
     //Pokaže napako pod glavnim obrazcem ali pod obrazcem odgovora, ki ni uspel
@@ -536,6 +573,15 @@
         dejanja.append(uredi, brisi);
         telo.append(glava, bes, dejanja, obrazec, uObrazec);
       } else {
+        // Prijavi samo tuje, še neizbrisane komentarje
+        if (!k.izbrisan && jazId && k.avtorId !== jazId) {
+          const prijavi = document.createElement('button');
+          prijavi.type = 'button';
+          prijavi.className = 'gumb-besedilo';
+          prijavi.textContent = 'Prijavi';
+          prijavi.addEventListener('click', () => odpriPrijavo('komentar', k.id));
+          dejanja.append(prijavi);
+        }
         telo.append(glava, bes, dejanja, obrazec);
       }
       clanek.append(av, telo);
@@ -942,8 +988,53 @@
         lahkoOdda();
       }
     });
+    //Odpre okno prijave za zapisek ali komentar
+    function odpriPrijavo(tip, ciljId) {
+      prijavaCilj = { tip, id: ciljId };
+      el('prijavaRazlog').value = 'neprimerno';
+      el('prijavaBesedilo').value = '';
+      el('prijavaNapaka').textContent = '';
+      el('prijavaOkno').showModal();
+    }
+    el('prijaviGumb').addEventListener('click', () => odpriPrijavo('zapisek', id));
+    el('zapriPrijavo').addEventListener('click', () => el('prijavaOkno').close());
+    el('prekliciPrijavo').addEventListener('click', () => el('prijavaOkno').close());
+    el('prijavaOkno').addEventListener('click', (e) => {
+      if (e.target === el('prijavaOkno')) el('prijavaOkno').close();
+    });
+    el('prijavaObrazec').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!prijavaCilj) return;
+      el('prijavaPoslji').disabled = true;
+      el('prijavaNapaka').textContent = '';
+      try {
+        const r = await fetch('/api/prijave', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tip: prijavaCilj.tip,
+            id: prijavaCilj.id,
+            razlog: el('prijavaRazlog').value,
+            besedilo: el('prijavaBesedilo').value
+          })
+        });
+        const odg = await r.json().catch(() => ({}));
+        if (r.status === 401) { location.href = '/'; return; }
+        if (!r.ok) {
+          el('prijavaNapaka').textContent = odg.napaka || 'Prijave ni mogoče shraniti';
+          return;
+        }
+        el('prijavaOkno').close();
+      } catch {
+        el('prijavaNapaka').textContent = 'Povezava s strežnikom ni uspela.';
+      } finally {
+        el('prijavaPoslji').disabled = false;
+      }
+    });
+
     el('obrazec').addEventListener('submit', (e) => posljiKomentar(e, null));
-    naloziKomentarje();
+    // Komentarje narišemo, ko je znan prijavljeni uporabnik (gumb Prijavi)
+    jazNalozen.finally(() => naloziKomentarje());
     fetch('/api/zapiski/' + encodeURIComponent(id))
       .then(r => {
         if (r.status === 401) { location.href = '/'; return null; }
