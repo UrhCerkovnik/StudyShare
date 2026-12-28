@@ -210,6 +210,15 @@ function naloziDatoteko(req, res, next) {
   });
 }
 
+// API ostane JSON; brskalnik dobi stran.
+function jeApi(req) {
+  return req.path === '/api' || req.path.startsWith('/api/');
+}
+
+function posljiNapakoHtml(res, koda) {
+  res.status(koda).sendFile(path.join(__dirname, 'private', koda === 404 ? '404.html' : '500.html'));
+}
+
 // ==========================================
 // PREVERJANJE PRIJAVE
 // ==========================================
@@ -1563,11 +1572,20 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     // ZAGON
     // ==========================================
 
-    // Končna obravnava: odjemalec dobi JSON, brez sledi sklada.
+    // Neznane poti: HTML stran, API pa JSON.
+    app.use((req, res) => {
+      if (jeApi(req)) return res.status(404).json({ napaka: 'Ni najdeno' });
+      posljiNapakoHtml(res, 404);
+    });
+
+    // Končna obravnava: API dobi JSON, HTML zahteva prijazno stran.
     app.use((err, req, res, next) => {
       if (res.headersSent) return next(err);
       console.error(err);
-      res.status(err.status || 500).json({ napaka: 'Napaka strežnika' });
+      if (jeApi(req)) {
+        return res.status(err.status || 500).json({ napaka: 'Napaka strežnika' });
+      }
+      posljiNapakoHtml(res, 500);
     });
 
     server.listen(port, '0.0.0.0', () => {
