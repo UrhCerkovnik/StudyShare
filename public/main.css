@@ -524,6 +524,28 @@ input {
   background: var(--zlata-temna);
 }
 
+/* Izbris računa: rdeč poudarek, da se loči od urejanja */
+.gumb-nevaren {
+  background: #8C3A2F;
+  color: #fff;
+  border-color: #8C3A2F;
+}
+
+.gumb-nevaren:hover {
+  background: #6f2e25;
+  border-color: #6f2e25;
+}
+
+.gumb-obroba.gumb-nevaren {
+  background: #FFFDF9;
+  color: #8C3A2F;
+}
+
+.izbris-vrstica {
+  margin: 12px 0 0;
+  text-align: right;
+}
+
 .nalaganje {
   width: min(480px, calc(100% - 32px));
   max-height: calc(100vh - 32px);

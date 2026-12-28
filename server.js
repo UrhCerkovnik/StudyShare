@@ -231,6 +231,75 @@ async function odstraniDatoteko(id) {
   }
 }
 
+// Komentarji uporabnika: listi izginejo, starši z odgovori ostanejo kot [izbrisano].
+async function izbrisiKomentarjeUporabnika(uid) {
+  const col = database.collection('Comments');
+  let sprememba = true;
+
+  while (sprememba) {
+    sprememba = false;
+    const moji = await col.find({ authorId: uid, izbrisan: { $ne: true } }).toArray();
+
+    for (const k of moji) {
+      const otrok = await col.findOne({ parentId: k._id }, { projection: { _id: 1 } });
+
+      if (!otrok) {
+        await col.deleteOne({ _id: k._id });
+        sprememba = true;
+      }
+    }
+  }
+
+  await col.updateMany(
+    { authorId: uid },
+    { $set: { text: '[izbrisano]', izbrisan: true, likes: [], dislikes: [] } }
+  );
+}
+
+// Izbriše uporabnika in vse, kar mu pripada ali se nanj sklicuje.
+async function izbrisiRacun(uid) {
+  const users = database.collection('Users');
+  const materials = database.collection('Materials');
+  const u = await users.findOne({ _id: uid });
+
+  if (!u) return false;
+
+  const zapiski = await materials.find({ userId: uid }, { projection: { gridFsId: 1 } }).toArray();
+  const idji = zapiski.map(m => m._id);
+
+  for (const m of zapiski) await odstraniDatoteko(m.gridFsId);
+
+  if (idji.length) {
+    await Promise.all([
+      materials.deleteMany({ _id: { $in: idji } }),
+      database.collection('Comments').deleteMany({ materialId: { $in: idji } }),
+      database.collection('Ratings').deleteMany({ materialId: { $in: idji } }),
+      database.collection('Notifications').deleteMany({ materialId: { $in: idji } }),
+      users.updateMany({}, { $pull: { saved: { $in: idji }, opened: { $in: idji }, favorites: { $in: idji } } })
+    ]);
+  }
+
+  await izbrisiKomentarjeUporabnika(uid);
+  await Promise.all([
+    database.collection('Comments').updateMany({}, { $pull: { likes: uid, dislikes: uid } }),
+    database.collection('Ratings').deleteMany({ userId: uid }),
+    database.collection('Notifications').deleteMany({ $or: [{ userId: uid }, { authorId: uid }] }),
+    users.updateMany({}, { $pull: { following: uid } })
+  ]);
+
+  // Morebitna profilna slika v GridFS; na trenutnem profilu polja še ni.
+  await odstraniDatoteko(u.avatarId || u.slikaId || u.pictureId);
+
+  // Seje connect-mongo; session je lahko niz ali objekt.
+  const niz = uid.toString();
+  await database.collection('sessions').deleteMany({
+    $or: [{ 'session.userId': niz }, { session: new RegExp('"userId":"' + niz + '"') }]
+  });
+  await users.deleteOne({ _id: uid });
+
+  return true;
+}
+
 // ==========================================
 // MULTER NAPAKE
 // ==========================================
@@ -767,6 +836,36 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
       });
     });
 
+    // Trajni izbris računa; potrditev je geslo ali uporabniško ime
+    app.post('/api/racun/izbris', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+
+        const u = await database.collection('Users').findOne({ _id: uid });
+
+        if (!u) return res.status(401).json({ napaka: 'Uporabnik ne obstaja' });
+
+        const potrditev = String(req.body.potrditev || '');
+        const gesloOk = potrditev && await bcrypt.compare(potrditev, u.passwordHash);
+
+        if (!gesloOk && potrditev !== u.username) {
+          return res.status(400).json({ napaka: 'Za izbris vpišite geslo ali uporabniško ime' });
+        }
+
+        await izbrisiRacun(uid);
+
+        req.session.destroy(() => {
+          res.clearCookie('connect.sid');
+          res.json({ ok: true });
+        });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
     // ==========================================
     // KDO SEM
     // ==========================================
@@ -861,6 +960,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         //Ime za prikaz je ločeno od uporabniškega imena za prijavo
         res.json({
           ime: (typeof u.name === 'string' && u.name.trim()) ? u.name.trim() : u.username,
+          username: u.username || '',
           fakulteta: typeof u.faculty === 'string' ? u.faculty : '',
           bio: typeof u.bio === 'string' ? u.bio : '',
           vloga: prikaziVlogo(u),
