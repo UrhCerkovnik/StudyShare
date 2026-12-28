@@ -588,6 +588,9 @@ input {
   gap: 6px;
 }
 
+/* display:flex povozi atribut hidden; skrita polja kaskade ostanejo skrita */
+.polje[hidden] { display: none; }
+
 .polje-oznaka {
   font-size: 13px;
   font-weight: 600;
