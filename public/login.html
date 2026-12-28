@@ -23,12 +23,12 @@
       <!-- Sliding inner track -->
       <div class="forms-track">
         <!-- Login Form (Left) -->
-        <div class="form-panel">
+        <form class="form-panel" id="prijavaObrazec">
           <h2>Prijava</h2>
           <input id="l-email" type="email" placeholder="E-pošta">
           <input id="l-geslo" type="password" placeholder="Geslo">
-          <button type="button" class="submit-btn" onclick="prijava()">Prijava</button>
-        </div>
+          <button type="submit" class="submit-btn">Prijava</button>
+        </form>
 
         <!-- Register Form (Right) -->
         <div class="form-panel">
@@ -92,6 +92,12 @@
         password: document.getElementById('l-geslo').value,
       });
     }
+
+    // Enter v polju za prijavo odda obrazec enako kot gumb Prijava.
+    document.getElementById('prijavaObrazec').addEventListener('submit', (e) => {
+      e.preventDefault();
+      prijava();
+    });
 
     function registracija() {
       poslji('/api/register', {
