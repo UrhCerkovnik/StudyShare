@@ -312,12 +312,15 @@ async function izbrisiRacun(uid) {
   }
 
   await izbrisiKomentarjeUporabnika(uid);
+  // Tuji zapiski, ki jih je ta uporabnik ocenil; po izbrisu osvežimo povprečje.
+  const ocenjeni = await database.collection('Ratings').distinct('materialId', { userId: uid });
   await Promise.all([
     database.collection('Comments').updateMany({}, { $pull: { likes: uid, dislikes: uid } }),
     database.collection('Ratings').deleteMany({ userId: uid }),
     database.collection('Notifications').deleteMany({ $or: [{ userId: uid }, { authorId: uid }] }),
     users.updateMany({}, { $pull: { following: uid } })
   ]);
+  for (const materialId of ocenjeni) await osveziOcenoZapiska(materialId);
 
   // Morebitna profilna slika v GridFS; na trenutnem profilu polja še ni.
   await odstraniDatoteko(u.avatarId || u.slikaId || u.pictureId);
