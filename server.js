@@ -1,10 +1,8 @@
 
-const http = require('http');
 const path = require('path');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
 const express = require('express');
-const { Server } = require('socket.io');
 const { MongoClient, ObjectId, GridFSBucket } = require('mongodb');
 const session = require('express-session');
 const { MongoStore } = require('connect-mongo');
@@ -21,8 +19,6 @@ const podatkiSol = {
 };
 
 const app = express();
-const server = http.createServer(app);
-const io = new Server(server);
 // Render nastavi PORT; lokalno ostane 3000. Vezava na vsa vmesnika.
 const port = process.env.PORT || 3000;
 app.disable('x-powered-by');
@@ -519,8 +515,6 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     });
 
     app.use(sessionMiddleware);
-
-    io.engine.use(sessionMiddleware);
 
     app.use(express.urlencoded({ extended: true }));
     app.use(express.json());
@@ -1525,30 +1519,6 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     });
 
     // ==========================================
-    // SOCKET.IO
-    // ==========================================
-
-    io.use((socket, next) => {
-      if (!socket.request.session?.userId) {
-        return next(new Error('Potrebna je prijava'));
-      }
-
-      next();
-    });
-
-    io.on('connection', (socket) => {
-      const userId = socket.request.session.userId;
-
-      console.log('Povezan uporabnik:', userId);
-
-      // Tu notri grejo socket sprejemi.
-
-      socket.on('disconnect', () => {
-        console.log('Odklopljen uporabnik:', userId);
-      });
-    });
-
-    // ==========================================
     // ZAGON
     // ==========================================
 
@@ -1559,7 +1529,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
       res.status(err.status || 500).json({ napaka: 'Napaka strežnika' });
     });
 
-    server.listen(port, '0.0.0.0', () => {
+    app.listen(port, '0.0.0.0', () => {
       console.log(
         `Server is listening on HTTP port ${port}`
       );
