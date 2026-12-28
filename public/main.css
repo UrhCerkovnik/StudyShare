@@ -133,6 +133,9 @@ input {
   height: 18px;
 }
 
+/* display:inline-flex povozi atribut hidden; skriti gumbi morajo ostati skriti */
+.gumb[hidden] { display: none; }
+
 .gumb-glavni {
   background: var(--zlata-temna);
   color: #fff;
@@ -992,6 +995,9 @@ body.profil .vsebina {
 .kartica-akcije a:hover {
   text-decoration: underline;
 }
+
+/* Gumb Izbriši na kartici lastnega zapiska; klik ne sme odpreti predogleda */
+.kartica-akcije .gumb-besedilo { padding: 0; }
 
 /* Prazno stanje zavihka */
 .prazen {

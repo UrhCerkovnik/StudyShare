@@ -1232,6 +1232,46 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
       }
     });
 
+    //Izbriše lastni zapisek, datoteko v GridFS in povezane zapise
+    app.delete('/api/zapiski/:id', zahtevajPrijavo, async (req, res) => {
+      try {
+        const uid = idSeje(req);
+
+        if (!uid) return res.status(401).json({ napaka: 'Potrebna je prijava' });
+        if (!ObjectId.isValid(req.params.id)) {
+          return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        }
+
+        const mid = new ObjectId(req.params.id);
+        const m = await database.collection('Materials').findOne({ _id: mid });
+
+        if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        // Brisanje je dovoljeno samo avtorju
+        if (String(m.userId) !== String(uid)) {
+          return res.status(403).json({ napaka: 'Zapisek lahko izbriše samo avtor' });
+        }
+
+        await database.collection('Materials').deleteOne({ _id: mid });
+        // Stari zapiski morda nimajo gridFsId; manjkajoča datoteka ne sme sesuti brisanja
+        await odstraniDatoteko(m.gridFsId);
+        await Promise.all([
+          database.collection('Comments').deleteMany({ materialId: mid }),
+          database.collection('Ratings').deleteMany({ materialId: mid }),
+          database.collection('Notifications').deleteMany({ materialId: mid }),
+          // Shranjeni in že odprti zapiski na uporabnikih
+          database.collection('Users').updateMany(
+            {},
+            { $pull: { saved: mid, opened: mid } }
+          )
+        ]);
+
+        res.json({ ok: true });
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ napaka: 'Napaka strežnika' });
+      }
+    });
+
     //Preklop shranjenosti: $addToSet doda id, če ga še ni, sicer ga $pull odstrani
     app.post('/api/zapiski/:id/shrani', zahtevajPrijavo, async (req, res) => {
       try {
