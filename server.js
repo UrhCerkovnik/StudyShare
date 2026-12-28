@@ -10,6 +10,7 @@ const session = require('express-session');
 const { MongoStore } = require('connect-mongo');
 const { rateLimit } = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
+const compression = require('compression');
 
 const multer = require('multer');
 const crypto = require('crypto');
@@ -737,6 +738,9 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
     io.engine.use(sessionMiddleware);
 
+    // Stisne HTML, CSS, JS in JSON; slike in PDF ostanejo nespremenjeni.
+    app.use(compression());
+
     app.use(express.urlencoded({ extended: true }));
     app.use(express.json());
 
@@ -745,7 +749,15 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     ));
 
     // Uradni podatki o šolah, samo za branje; odjemalec jih naloži enkrat.
-    app.use('/data', express.static(path.join(__dirname, 'data')));
+    // ETag ostane privzet; Cache-Control dovoli predpomnjenje velikega JSON.
+    app.use('/data', express.static(path.join(__dirname, 'data'), {
+      etag: true,
+      lastModified: true,
+      maxAge: '1d',
+      setHeaders: (res) => {
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+      }
+    }));
 
     // ==========================================
     // STRANI
