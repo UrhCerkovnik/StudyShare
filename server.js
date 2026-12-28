@@ -76,6 +76,10 @@ async function zagonBaze() {
   );
 
   await database.collection('Materials').createIndex({ userId: 1 });
+  // Profil in vir: zapiski avtorja, najnovejši prvi.
+  await database.collection('Materials').createIndex({ userId: 1, uploadDate: -1 });
+  // Privzeti seznam zapiskov, razvrščen po datumu.
+  await database.collection('Materials').createIndex({ uploadDate: -1 });
 
   await database.collection('Materials').createIndex({
     educationalInstitution: 1,
@@ -93,6 +97,15 @@ async function zagonBaze() {
     letnik: 1,
     predmet: 1
   });
+  // Ista veriga s privzeto razvrstitvijo po datumu, da Mongo ne razvršča v pomnilniku.
+  await database.collection('Materials').createIndex({
+    stopnja: 1,
+    fakulteta: 1,
+    smer: 1,
+    letnik: 1,
+    predmet: 1,
+    uploadDate: -1
+  });
 
   await database.collection('Materials').createIndex({ tags: 1 });
 
@@ -103,15 +116,24 @@ async function zagonBaze() {
 
   //Iskanje komentarjev enega zapiska
   await database.collection('Comments').createIndex({ materialId: 1 });
+  await database.collection('Comments').createIndex({ materialId: 1, createdAt: 1 });
 
   //Ena ocena na par zapisek–uporabnik; isti indeks služi tudi seznamu ocen
   await database.collection('Ratings').createIndex(
     { materialId: 1, userId: 1 },
     { unique: true }
   );
+  // $lookup in seznam mnenj bereta ocene po materialId.
+  await database.collection('Ratings').createIndex({ materialId: 1, createdAt: -1 });
 
   //Obvestila enega uporabnika (prehod po zvoncu)
   await database.collection('Notifications').createIndex({ userId: 1 });
+  await database.collection('Notifications').createIndex({ userId: 1, createdAt: -1 });
+  await database.collection('Notifications').createIndex({ userId: 1, read: 1 });
+
+  // Štetje sledilcev in shranjenih zapiskov.
+  await database.collection('Users').createIndex({ following: 1 });
+  await database.collection('Users').createIndex({ saved: 1 });
 
   console.log('Kolekcije in indeksi pripravljeni');
 
