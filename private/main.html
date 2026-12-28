@@ -398,6 +398,15 @@
       const avtor = document.createElement('span');
       avtor.className = 'avtor-ime';
       avtor.textContent = m.avtor || '';
+      //Klik na ime odpre javni profil in ne zapiska
+      if (m.uporabniskoIme) {
+        avtor.classList.add('avtor-povezava');
+        avtor.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          location.href = '/uporabnik/' + encodeURIComponent(m.uporabniskoIme);
+        });
+      }
       spodaj.append(ocena, avtor);
       clanek.append(spodaj);
 

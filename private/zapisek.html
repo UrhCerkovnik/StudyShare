@@ -240,7 +240,18 @@
       const datum = datumSi(pod.datum);
       el('datum').textContent = datum;
       el('datumMeta').textContent = datum;
-      el('avtor').textContent = pod.avtor || '';
+      //Ime avtorja vodi na javni profil
+      const avtorEl = el('avtor');
+      avtorEl.replaceChildren();
+      if (pod.uporabniskoIme) {
+        const a = document.createElement('a');
+        a.className = 'avtor-povezava';
+        a.href = '/uporabnik/' + encodeURIComponent(pod.uporabniskoIme);
+        a.textContent = pod.avtor || pod.uporabniskoIme;
+        avtorEl.append(a);
+      } else {
+        avtorEl.textContent = pod.avtor || '';
+      }
       el('avtorCrke').textContent = zacetnice(pod.avtor);
       el('ocena').textContent = napisOcene(pod);
       el('shranilo').textContent = String(pod.shranitev || 0);
@@ -366,7 +377,16 @@
       av.textContent = zacetnice(k.avtor);
       telo.className = 'komentar-telo';
       glava.className = 'komentar-glava';
-      ime.textContent = k.avtor || 'Neznan';
+      //Ime avtorja komentarja vodi na javni profil
+      if (k.uporabniskoIme) {
+        const a = document.createElement('a');
+        a.className = 'avtor-povezava';
+        a.href = '/uporabnik/' + encodeURIComponent(k.uporabniskoIme);
+        a.textContent = k.avtor || 'Neznan';
+        ime.append(a);
+      } else {
+        ime.textContent = k.avtor || 'Neznan';
+      }
       cas.dateTime = k.datum || '';
       cas.textContent = datumSi(k.datum);
       glava.append(ime);
@@ -556,7 +576,16 @@
       zvezd.textContent = '★'.repeat(n);
       prazne.className = 'zvezda-prazna';
       prazne.textContent = '★'.repeat(5 - n);
-      ime.textContent = o.avtor || 'Neznan';
+      //Ime avtorja mnenja vodi na javni profil
+      if (o.uporabniskoIme) {
+        const a = document.createElement('a');
+        a.className = 'avtor-povezava';
+        a.href = '/uporabnik/' + encodeURIComponent(o.uporabniskoIme);
+        a.textContent = o.avtor || 'Neznan';
+        ime.append(a);
+      } else {
+        ime.textContent = o.avtor || 'Neznan';
+      }
       cas.dateTime = o.datum || '';
       cas.textContent = datumSi(o.datum);
       bes.className = 'komentar-besedilo';

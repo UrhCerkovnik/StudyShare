@@ -405,7 +405,22 @@ async function imenaAvtorjev(seznam) {
     { projection: { name: 1, username: 1 } }
   ).toArray();
 
-  return new Map(uporabniki.map(u => [u._id.toString(), imeAvtorja(u)]));
+  return new Map(uporabniki.map(u => [u._id.toString(), {
+    ime: imeAvtorja(u),
+    username: u.username || ''
+  }]));
+}
+
+//Ime iz mape avtorjev; stari klici so pričakovali niz
+function imeIzMape(mapa, id) {
+  const v = mapa.get(String(id));
+  return (v && v.ime) || '';
+}
+
+//Uporabniško ime za povezavo na javni profil
+function usernameIzMape(mapa, id) {
+  const v = mapa.get(String(id));
+  return (v && v.username) || '';
 }
 
 //Največja dolžina besedila komentarja
@@ -420,7 +435,8 @@ function zapisKomentarja(k, imena, jaz) {
     id: k._id.toString(),
     nadrejeno: k.parentId ? k.parentId.toString() : null,
     avtorId: String(k.authorId), // ključ v mapi ocen ob komentarjih
-    avtor: imena.get(String(k.authorId)) || '',
+    avtor: imeIzMape(imena, k.authorId),
+    uporabniskoIme: usernameIzMape(imena, k.authorId),
     besedilo: k.text || '',
     datum: k.createdAt || null,
     vsec: vsec.length,
@@ -443,7 +459,8 @@ function karticaZapiska(m, avtor, shranjeno, ocena, shranitev) {
     ocena: ocena ? ocena.vrednost : null,
     ocen: ocena ? ocena.stevilo : 0,
     shranitev: shranitev || 0, // koliko uporabnikov ima zapisek shranjen
-    avtor: avtor || m.user || '',
+    avtor: (avtor && avtor.ime) || avtor || m.user || '',
+    uporabniskoIme: (avtor && avtor.username) || m.user || '',
     datum: m.uploadDate || null,
     shranjeno: !!shranjeno
   };
@@ -784,6 +801,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           .map(a => ({
             id: a._id.toString(),
             ime: imeAvtorja(a),
+            username: a.username || '',
             fakulteta: typeof a.faculty === 'string' ? a.faculty : '',
             zapiskov: stZapiskov.get(String(a._id)) || 0
           }));
@@ -954,7 +972,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           obvestila: seznam.map(n => ({
             id: n._id.toString(),
             materialId: String(n.materialId),
-            avtor: imena.get(String(n.authorId)) || '',
+            avtor: imeIzMape(imena, n.authorId),
             naslov: naslovi.get(String(n.materialId)) || 'Zapisek',
             datum: n.createdAt,
             prebrano: !!n.read
@@ -1295,6 +1313,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         //Lastnik nima gumba za oceno; prejšnja ocena napolni okno
         kartica.svoj = String(m.userId) === String(req.session.userId);
         kartica.avtorId = String(m.userId);
+        kartica.uporabniskoIme = usernameIzMape(imena, m.userId) || m.user || '';
         kartica.sledim = (jaz?.following || []).some(x => String(x) === String(m.userId));
         kartica.moja = moja ? { zvezdice: moja.stars, besedilo: moja.text } : null;
         res.json(kartica);
@@ -1406,7 +1425,8 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
         res.json(seznam.map(o => ({
           zvezdice: o.stars,
-          avtor: imena.get(String(o.userId)) || '',
+          avtor: imeIzMape(imena, o.userId),
+          uporabniskoIme: usernameIzMape(imena, o.userId),
           datum: o.createdAt,
           besedilo: o.text || ''
         })));

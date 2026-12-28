@@ -1135,6 +1135,17 @@ body.brskanje .filtri { max-width: none; }
   white-space: nowrap;
 }
 
+/* Ime avtorja kot povezava na javni profil */
+.avtor-povezava {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.avtor-povezava:hover {
+  text-decoration: underline;
+}
+
 /* Zaznamek na kartici preklopi shranjenost */
 .shrani-ikona { display: grid; color: #B58227; cursor: pointer; }
 .shrani-ikona svg { width: 16px; height: 16px; }

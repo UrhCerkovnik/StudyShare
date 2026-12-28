@@ -273,7 +273,16 @@
         av.className = 'avatar';
         av.textContent = zacetnice(a.ime);
         telo.className = 'sleden-telo';
-        ime.textContent = a.ime || '';
+        //Ime sledenega avtorja vodi na javni profil
+        if (a.username) {
+          const povezava = document.createElement('a');
+          povezava.className = 'avtor-povezava';
+          povezava.href = '/uporabnik/' + encodeURIComponent(a.username);
+          povezava.textContent = a.ime || a.username;
+          ime.append(povezava);
+        } else {
+          ime.textContent = a.ime || '';
+        }
         meta.textContent = (a.fakulteta || 'Fakulteta ni nastavljena') + ' · ' + a.zapiskov + ' ' + zapiskovBeseda(a.zapiskov);
         gumb.type = 'button';
         gumb.className = 'gumb gumb-obroba';
