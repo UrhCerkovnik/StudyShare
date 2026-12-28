@@ -1470,25 +1470,28 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         }
 
         const col = database.collection('Comments');
-        const k = await col.findOne({ _id: new ObjectId(req.params.id) });
+        const id = new ObjectId(req.params.id);
+        const k = await col.findOne({ _id: id }, { projection: { _id: 1 } });
 
         if (!k) return res.status(404).json({ napaka: 'Komentar ne obstaja' });
 
         const jaz = uid.toString();
-        //Najprej odstranimo morebitni prejšnji glas, nato dodamo le ob preklopu
-        const brez = (polje) => (polje || []).filter(x => x.toString() !== jaz);
-        const ze = (polje) => (polje || []).some(x => x.toString() === jaz);
-        const likes = brez(k.likes);
-        const dislikes = brez(k.dislikes);
-
-        if (glas === 'vsec' && !ze(k.likes)) likes.push(uid);
-        if (glas === 'nevsec' && !ze(k.dislikes)) dislikes.push(uid);
-
-        const nov = await col.findOneAndUpdate(
-          { _id: k._id },
-          { $set: { likes, dislikes } },
-          { returnDocument: 'after' }
+        const polje = glas === 'vsec' ? 'likes' : 'dislikes';
+        const drugo = glas === 'vsec' ? 'dislikes' : 'likes';
+        // $pull odstrani obstoječi glas; sicer $addToSet doda brez izgube sočasnih glasov
+        const odstranjen = await col.updateOne(
+          { _id: id, [polje]: uid },
+          { $pull: { likes: uid, dislikes: uid } }
         );
+
+        if (!odstranjen.modifiedCount) {
+          await col.updateOne(
+            { _id: id },
+            { $pull: { [drugo]: uid }, $addToSet: { [polje]: uid } }
+          );
+        }
+
+        const nov = await col.findOne({ _id: id });
         const imena = await imenaAvtorjev([{ userId: nov.authorId }]);
 
         res.json(zapisKomentarja(nov, imena, jaz));
