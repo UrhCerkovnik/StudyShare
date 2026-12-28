@@ -59,7 +59,7 @@
         <p class="profil-vloga" id="uporabnisko"></p>
         <p class="profil-bio" id="bio"></p>
       </div>
-      <div class="profil-desno">
+      <div class="profil-desno" id="profilDesno">
         <div class="statistika">
           <div class="stat">
             <strong id="stZapiskov">0</strong>
@@ -79,7 +79,7 @@
       </div>
     </section>
 
-    <h2 class="javni-naslov">Zapiski</h2>
+    <h2 class="javni-naslov" id="zapiskiNaslov">Zapiski</h2>
     <div id="panelZapiski"></div>
   </main>
 
@@ -212,11 +212,14 @@
       narisiSeznam(el('panelZapiski'), p.zapiski || [], 'Uporabnik še ni naložil zapiskov.');
     }
 
-    //Neznan uporabnik: sporočilo namesto kartice
+    //Neznan uporabnik: sporočilo namesto kartice, brez števcev in gumba Sledi
     function niNajden() {
       document.title = 'Uporabnik ne obstaja – StudyShare';
       el('imePrikaz').textContent = 'Uporabnik ne obstaja';
       el('bio').textContent = 'Profil s tem uporabniškim imenom ne obstaja.';
+      el('profilDesno').hidden = true;
+      el('zapiskiNaslov').hidden = true;
+      el('slediGumb').hidden = true;
       el('panelZapiski').replaceChildren();
     }
 
