@@ -147,6 +147,7 @@ const upload = multer({
   },
 
   fileFilter: (req, file, cb) => {
+    // Samo datoteka. req.body tu še ni napolnjen, če datoteka pride pred besedilnimi polji.
     const koncnica = path.extname(
       file.originalname
     ).toLowerCase();
@@ -992,7 +993,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         let vnos;
 
         try {
-          // Ponovno preverimo verigo; snov je neobvezno besedilo.
+          // Multer je že prebral vsa polja, zato vrstni red v obrazcu ni pomemben.
           const izbira = solstvo.preveri(podatkiSol, req.body);
           const snov = String(req.body.snov || '').trim();
 
