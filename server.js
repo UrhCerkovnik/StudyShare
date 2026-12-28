@@ -9,6 +9,7 @@ const { MongoClient, ObjectId, GridFSBucket } = require('mongodb');
 const session = require('express-session');
 const { MongoStore } = require('connect-mongo');
 const bcrypt = require('bcryptjs');
+const compression = require('compression');
 
 const multer = require('multer');
 const crypto = require('crypto');
@@ -521,6 +522,9 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     app.use(sessionMiddleware);
 
     io.engine.use(sessionMiddleware);
+
+    // Stisne HTML, CSS, JS in JSON; slike in PDF ostanejo nespremenjeni.
+    app.use(compression());
 
     app.use(express.urlencoded({ extended: true }));
     app.use(express.json());
